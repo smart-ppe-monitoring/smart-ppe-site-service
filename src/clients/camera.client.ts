@@ -1,4 +1,5 @@
 import { envConfig } from "../config/env.config";
+import { GATEWAY_HEADERS } from "../common/constants/gateway.constant";
 import { UpdateCameraSafetyConfigDto } from "../modules/safety-rule/safety-rule.dto";
 
 export interface RemoteCameraItem {
@@ -61,6 +62,9 @@ export class CameraServiceClient {
       headers["Authorization"] = options.token.startsWith("Bearer ")
         ? options.token
         : `Bearer ${options.token}`;
+    } else if (envConfig.internalService.token) {
+      headers[GATEWAY_HEADERS.INTERNAL_SERVICE_TOKEN] =
+        envConfig.internalService.token;
     }
 
     if (envConfig.gateway.internalSecret) {
@@ -96,24 +100,44 @@ export class CameraServiceClient {
   }
 
   /**
-   * Tra cứu thông tin Camera theo ID
+   * Tra cứu thông tin Camera theo ID (dùng internal lookup M2M khi không có User JWT)
    */
   async findCameraById(
     cameraId: string,
     token?: string,
   ): Promise<RemoteCameraItem | null> {
+    if (!token) {
+      return this.request<RemoteCameraItem>(
+        `/api/v1/cameras/internal/lookup?id=${encodeURIComponent(cameraId)}`,
+      );
+    }
     return this.request<RemoteCameraItem>(`/api/v1/cameras/${cameraId}`, {
       token,
     });
   }
 
   /**
-   * Tra cứu cấu hình an toàn riêng biệt của Camera
+   * Tra cứu cấu hình an toàn riêng biệt của Camera (dùng internal lookup M2M khi không có User JWT)
    */
   async findCameraConfig(
     cameraId: string,
     token?: string,
   ): Promise<RemoteCameraConfig | null> {
+    if (!token) {
+      const lookup = await this.request<any>(
+        `/api/v1/cameras/internal/lookup?id=${encodeURIComponent(cameraId)}`,
+      );
+      if (!lookup?.config) {
+        return null;
+      }
+      return {
+        id: lookup.id || cameraId,
+        cameraId: lookup.id || cameraId,
+        captureFps: lookup.config.captureFps,
+        roiPolygon: lookup.config.roiPolygon ?? null,
+        motionSensitivity: lookup.config.motionSensitivity,
+      };
+    }
     return this.request<RemoteCameraConfig>(
       `/api/v1/cameras/${cameraId}/config`,
       { token },

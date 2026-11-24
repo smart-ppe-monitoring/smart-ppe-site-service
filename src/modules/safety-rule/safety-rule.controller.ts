@@ -162,6 +162,22 @@ export class SafetyRuleController {
     }
   };
 
+  getInternalEffectiveConfig = async (
+    req: Request<unknown, unknown, unknown, EffectiveSafetyConfigQueryDto>,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const data = await this.service.getEffectiveConfig(req.query, undefined);
+      res.json({
+        success: true,
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   invalidateCache = async (
     req: Request<unknown, unknown, { siteId?: string; cameraId?: string }>,
     res: Response,

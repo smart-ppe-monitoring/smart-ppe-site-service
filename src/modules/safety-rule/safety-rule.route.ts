@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { safetyRuleController } from "./safety-rule.controller";
 import { authMiddleware } from "../../middlewares/auth.middleware";
+import { requireInternalServiceToken } from "../../middlewares/internal-auth.middleware";
 import { requirePermission } from "../../middlewares/permission.middleware";
 import { validate } from "../../middlewares/validate.middleware";
 import {
@@ -15,6 +16,20 @@ import { PERMISSIONS } from "../../common/constants/permission.constant";
 
 const router = Router();
 const controller = safetyRuleController;
+
+// ── 0. Internal M2M Endpoints (Dành cho AI Live Engine 24/7) ───────────────
+router.get(
+  "/internal/system-default",
+  requireInternalServiceToken,
+  controller.getSystemDefault,
+);
+
+router.get(
+  "/internal/effective",
+  requireInternalServiceToken,
+  validate(effectiveSafetyConfigQuerySchema, "query"),
+  controller.getInternalEffectiveConfig,
+);
 
 // ── 1. System Default ────────────────────────────────────────────────────────
 router.get(

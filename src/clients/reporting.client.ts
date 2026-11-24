@@ -1,4 +1,5 @@
 import { envConfig } from "../config/env.config";
+import { GATEWAY_HEADERS } from "../common/constants/gateway.constant";
 import { ResolvedAiModelVersionDto } from "../modules/safety-rule/safety-rule.dto";
 
 /**
@@ -35,6 +36,9 @@ export class ReportingServiceClient {
       headers["Authorization"] = options.token.startsWith("Bearer ")
         ? options.token
         : `Bearer ${options.token}`;
+    } else if (envConfig.internalService.token) {
+      headers[GATEWAY_HEADERS.INTERNAL_SERVICE_TOKEN] =
+        envConfig.internalService.token;
     }
 
     if (envConfig.gateway.internalSecret) {
@@ -76,9 +80,13 @@ export class ReportingServiceClient {
     modelVersionId?: string | null,
     token?: string,
   ): Promise<ResolvedAiModelVersionDto | null> {
-    const endpoint = modelVersionId
-      ? `/api/v1/ai-models/versions/${modelVersionId}`
-      : `/api/v1/ai-models/active-version`;
+    const endpoint = token
+      ? modelVersionId
+        ? `/api/v1/ai-models/versions/${modelVersionId}`
+        : `/api/v1/ai-models/active-version`
+      : modelVersionId
+        ? `/api/v1/ai-models/internal/versions/${modelVersionId}`
+        : `/api/v1/ai-models/internal/active-version`;
 
     const result = await this.request<ResolvedAiModelVersionDto>(endpoint, {
       token,
