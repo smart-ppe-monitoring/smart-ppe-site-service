@@ -35,10 +35,44 @@ export class SiteRepository {
   }
 
   // ── Site Operations ────────────────────────────────────────────────────────
+  private formatSafetyConfigRecord(config: any) {
+    if (!config) return config;
+    const helmetDuration =
+      config.helmetConfirmationDuration !== undefined &&
+      config.helmetConfirmationDuration !== null
+        ? Number(config.helmetConfirmationDuration)
+        : config.confirmationDuration !== undefined &&
+            config.confirmationDuration !== null
+          ? Number(config.confirmationDuration)
+          : DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration;
+    const vestDuration =
+      config.vestConfirmationDuration !== undefined &&
+      config.vestConfirmationDuration !== null
+        ? Number(config.vestConfirmationDuration)
+        : DEFAULT_SAFETY_CONFIG.vestConfirmationDuration;
+
+    return {
+      ...config,
+      confidenceThreshold:
+        config.confidenceThreshold !== undefined &&
+        config.confidenceThreshold !== null
+          ? Number(config.confidenceThreshold)
+          : config.confidenceThreshold,
+      helmetConfirmationDuration: helmetDuration,
+      confirmationDuration: helmetDuration,
+      vestConfirmationDuration: vestDuration,
+    };
+  }
+
   private formatSiteRecord(site: any) {
     if (!site) return site;
     return {
       ...site,
+      ...(Array.isArray(site.safetyConfigs) && {
+        safetyConfigs: site.safetyConfigs.map((cfg: any) =>
+          this.formatSafetyConfigRecord(cfg),
+        ),
+      }),
       zoneCount: site._count?.zones ?? (Array.isArray(site.zones) ? site.zones.length : 0),
       restrictedAreaCount:
         site._count?.restrictedAreas ??
@@ -92,7 +126,10 @@ export class SiteRepository {
             data: {
               siteId: site.id,
               confidenceThreshold: DEFAULT_SAFETY_CONFIG.confidenceThreshold,
-              confirmationDuration: DEFAULT_SAFETY_CONFIG.confirmationDuration,
+              helmetConfirmationDuration:
+                DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
+              vestConfirmationDuration:
+                DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
               cooldownDuration: DEFAULT_SAFETY_CONFIG.cooldownDuration,
               enableNoHelmet: DEFAULT_SAFETY_CONFIG.enableNoHelmet,
               enableNoVest: DEFAULT_SAFETY_CONFIG.enableNoVest,
@@ -408,9 +445,10 @@ export class SiteRepository {
 
   // ── Safety Config Operations ───────────────────────────────────────────────
   async findSafetyConfigBySiteId(siteId: string) {
-    return (this.db as any).siteSafetyConfig.findUnique({
+    const config = await (this.db as any).siteSafetyConfig.findUnique({
       where: { siteId },
     });
+    return this.formatSafetyConfigRecord(config);
   }
 
   async upsertSafetyConfig(
@@ -418,19 +456,34 @@ export class SiteRepository {
     data: UpdateSiteSafetyConfigDto,
     updatedBy?: string,
   ) {
-    return (this.db as any).siteSafetyConfig.upsert({
+    const helmetConfirm =
+      data.helmetConfirmationDuration !== undefined
+        ? data.helmetConfirmationDuration
+        : data.confirmationDuration;
+    const {
+      confirmationDuration: _legacyConfirm,
+      helmetConfirmationDuration: _helmetConfirm,
+      ...restData
+    } = data;
+
+    const result = await (this.db as any).siteSafetyConfig.upsert({
       where: { siteId },
       update: {
-        ...data,
+        ...restData,
+        ...(helmetConfirm !== undefined && {
+          helmetConfirmationDuration: helmetConfirm,
+        }),
         updatedBy: updatedBy || undefined,
       },
       create: {
         siteId,
         confidenceThreshold:
           data.confidenceThreshold ?? DEFAULT_SAFETY_CONFIG.confidenceThreshold,
-        confirmationDuration:
-          data.confirmationDuration ??
-          DEFAULT_SAFETY_CONFIG.confirmationDuration,
+        helmetConfirmationDuration:
+          helmetConfirm ?? DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
+        vestConfirmationDuration:
+          data.vestConfirmationDuration ??
+          DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
         cooldownDuration:
           data.cooldownDuration ?? DEFAULT_SAFETY_CONFIG.cooldownDuration,
         enableNoHelmet:
@@ -442,6 +495,7 @@ export class SiteRepository {
         updatedBy,
       },
     });
+    return this.formatSafetyConfigRecord(result);
   }
 
   // ── Restricted Area Operations ─────────────────────────────────────────────

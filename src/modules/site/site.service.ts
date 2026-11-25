@@ -426,7 +426,11 @@ export class SiteService {
       // Tự động khởi tạo nếu chưa có
       return this.repository.upsertSafetyConfig(siteId, {
         confidenceThreshold: DEFAULT_SAFETY_CONFIG.confidenceThreshold,
-        confirmationDuration: DEFAULT_SAFETY_CONFIG.confirmationDuration,
+        helmetConfirmationDuration:
+          DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
+        confirmationDuration: DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
+        vestConfirmationDuration:
+          DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
         cooldownDuration: DEFAULT_SAFETY_CONFIG.cooldownDuration,
         enableNoHelmet: DEFAULT_SAFETY_CONFIG.enableNoHelmet,
         enableNoVest: DEFAULT_SAFETY_CONFIG.enableNoVest,

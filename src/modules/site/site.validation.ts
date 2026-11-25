@@ -4,6 +4,7 @@ import {
   ZONE_STATUS,
   RESTRICTED_AREA_STATUS,
 } from "../../common/constants/site.constant";
+import { SAFETY_RULE_LIMITS } from "../safety-rule/safety-rule.constant";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -216,10 +217,32 @@ export const updateSiteSafetyConfigSchema = z
       .min(0.1, "Ngưỡng tin cậy phải từ 0.10 đến 1.00")
       .max(1.0, "Ngưỡng tin cậy không được vượt quá 1.00")
       .optional(),
+    helmetConfirmationDuration: z
+      .number()
+      .min(
+        SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION,
+        `Thời gian xác nhận mũ bảo hộ tối thiểu là ${SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION} giây`,
+      )
+      .max(
+        SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
+        `Thời gian xác nhận mũ bảo hộ tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
+      )
+      .optional(),
     confirmationDuration: z
       .number()
       .min(0.5, "Thời gian xác nhận phải từ 0.5 đến 60 giây")
       .max(60, "Thời gian xác nhận tối đa 60 giây")
+      .optional(),
+    vestConfirmationDuration: z
+      .number()
+      .min(
+        SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION,
+        `Thời gian xác nhận áo phản quang tối thiểu là ${SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION} giây`,
+      )
+      .max(
+        SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
+        `Thời gian xác nhận áo phản quang tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
+      )
       .optional(),
     cooldownDuration: z
       .number()

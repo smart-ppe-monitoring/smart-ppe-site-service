@@ -15,7 +15,9 @@ export interface RemoteCameraConfig {
   id: string;
   cameraId: string;
   confidenceThreshold?: number | null;
+  helmetConfirmationDuration?: number | null;
   confirmationDuration?: number | null;
+  vestConfirmationDuration?: number | null;
   cooldownDuration?: number | null;
   enableNoHelmet?: boolean | null;
   enableNoVest?: boolean | null;
@@ -152,13 +154,20 @@ export class CameraServiceClient {
     data: UpdateCameraSafetyConfigDto,
     token?: string,
   ): Promise<RemoteCameraConfig | null> {
+    const helmetConfirm =
+      data.helmetConfirmationDuration !== undefined
+        ? data.helmetConfirmationDuration
+        : data.confirmationDuration;
+
     // SEC-04: Transmit all caller DTO fields in outbound body to Camera Service instead of omitting them
     const res = await this.request<any>(`/api/v1/cameras/${cameraId}/config`, {
       method: "PUT",
       body: JSON.stringify({
         processingEnabled: true,
         confidenceThreshold: data.confidenceThreshold,
-        confirmationDuration: data.confirmationDuration,
+        helmetConfirmationDuration: helmetConfirm,
+        confirmationDuration: helmetConfirm,
+        vestConfirmationDuration: data.vestConfirmationDuration,
         cooldownDuration: data.cooldownDuration,
         enableNoHelmet: data.enableNoHelmet,
         enableNoVest: data.enableNoVest,
@@ -169,6 +178,15 @@ export class CameraServiceClient {
     });
     if (!res) return null;
 
+    const resolvedHelmet =
+      res.helmetConfirmationDuration !== undefined
+        ? res.helmetConfirmationDuration
+        : res.confirmationDuration !== undefined
+          ? res.confirmationDuration
+          : helmetConfirm !== undefined
+            ? helmetConfirm
+            : null;
+
     return {
       id: res.id || `cfg-${cameraId}`,
       cameraId: res.cameraId || cameraId,
@@ -178,11 +196,13 @@ export class CameraServiceClient {
           : data.confidenceThreshold !== undefined
             ? data.confidenceThreshold
             : null,
-      confirmationDuration:
-        res.confirmationDuration !== undefined
-          ? res.confirmationDuration
-          : data.confirmationDuration !== undefined
-            ? data.confirmationDuration
+      helmetConfirmationDuration: resolvedHelmet,
+      confirmationDuration: resolvedHelmet,
+      vestConfirmationDuration:
+        res.vestConfirmationDuration !== undefined
+          ? res.vestConfirmationDuration
+          : data.vestConfirmationDuration !== undefined
+            ? data.vestConfirmationDuration
             : null,
       cooldownDuration:
         res.cooldownDuration !== undefined

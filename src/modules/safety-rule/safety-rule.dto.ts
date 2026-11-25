@@ -2,7 +2,9 @@ import { ConfigResolutionSource } from "./safety-rule.constant";
 
 export interface UpdateSiteSafetyConfigDto {
   confidenceThreshold?: number;
+  helmetConfirmationDuration?: number;
   confirmationDuration?: number;
+  vestConfirmationDuration?: number;
   cooldownDuration?: number;
   enableNoHelmet?: boolean;
   enableNoVest?: boolean;
@@ -12,7 +14,9 @@ export interface UpdateSiteSafetyConfigDto {
 
 export interface UpdateCameraSafetyConfigDto {
   confidenceThreshold?: number | null;
+  helmetConfirmationDuration?: number | null;
   confirmationDuration?: number | null;
+  vestConfirmationDuration?: number | null;
   cooldownDuration?: number | null;
   enableNoHelmet?: boolean | null;
   enableNoVest?: boolean | null;
@@ -53,7 +57,9 @@ export interface EffectiveSafetyConfigResultDto {
   cameraName: string | null;
   cameraCode: string | null;
   confidenceThreshold: number;
+  helmetConfirmationDuration: number;
   confirmationDuration: number;
+  vestConfirmationDuration: number;
   cooldownDuration: number;
   rules: {
     enableNoHelmet: boolean;
@@ -73,7 +79,9 @@ export interface SiteSafetyConfigItemDto {
   id: string;
   siteId: string;
   confidenceThreshold: number;
+  helmetConfirmationDuration: number;
   confirmationDuration: number;
+  vestConfirmationDuration: number;
   cooldownDuration: number;
   enableNoHelmet: boolean;
   enableNoVest: boolean;
@@ -88,7 +96,9 @@ export interface CameraSafetyConfigItemDto {
   id: string;
   cameraId: string;
   confidenceThreshold: number | null;
+  helmetConfirmationDuration: number | null;
   confirmationDuration: number | null;
+  vestConfirmationDuration: number | null;
   cooldownDuration: number | null;
   enableNoHelmet: boolean | null;
   enableNoVest: boolean | null;

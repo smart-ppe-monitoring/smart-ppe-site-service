@@ -94,7 +94,9 @@ export interface ZoneQueryDto {
 // ── Safety Config DTOs ───────────────────────────────────────────────────────
 export interface UpdateSiteSafetyConfigDto {
   confidenceThreshold?: number;
+  helmetConfirmationDuration?: number;
   confirmationDuration?: number;
+  vestConfirmationDuration?: number;
   cooldownDuration?: number;
   enableNoHelmet?: boolean;
   enableNoVest?: boolean;

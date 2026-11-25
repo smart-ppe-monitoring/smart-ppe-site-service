@@ -56,11 +56,38 @@ export class SafetyRuleService {
     this.cache = cache || safetyRuleCacheService;
   }
 
+  private extractHelmetDuration(
+    record:
+      | {
+          helmetConfirmationDuration?: unknown;
+          confirmationDuration?: unknown;
+        }
+      | null
+      | undefined,
+  ): number | null {
+    if (!record) return null;
+    if (record.helmetConfirmationDuration !== undefined) {
+      return record.helmetConfirmationDuration !== null
+        ? Number(record.helmetConfirmationDuration)
+        : null;
+    }
+    if (
+      record.confirmationDuration !== undefined &&
+      record.confirmationDuration !== null
+    ) {
+      return Number(record.confirmationDuration);
+    }
+    return null;
+  }
+
   // ── 1. System Default ──────────────────────────────────────────────────────
   getSystemDefault() {
     return {
       confidenceThreshold: DEFAULT_SAFETY_CONFIG.confidenceThreshold,
-      confirmationDuration: DEFAULT_SAFETY_CONFIG.confirmationDuration,
+      helmetConfirmationDuration:
+        DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
+      confirmationDuration: DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
+      vestConfirmationDuration: DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
       cooldownDuration: DEFAULT_SAFETY_CONFIG.cooldownDuration,
       rules: {
         enableNoHelmet: DEFAULT_SAFETY_CONFIG.enableNoHelmet,
@@ -87,7 +114,10 @@ export class SafetyRuleService {
     if (!config) {
       config = await this.repository.upsertSiteSafetyConfig(siteId, {
         confidenceThreshold: DEFAULT_SAFETY_CONFIG.confidenceThreshold,
-        confirmationDuration: DEFAULT_SAFETY_CONFIG.confirmationDuration,
+        helmetConfirmationDuration:
+          DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
+        vestConfirmationDuration:
+          DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
         cooldownDuration: DEFAULT_SAFETY_CONFIG.cooldownDuration,
         enableNoHelmet: DEFAULT_SAFETY_CONFIG.enableNoHelmet,
         enableNoVest: DEFAULT_SAFETY_CONFIG.enableNoVest,
@@ -95,11 +125,21 @@ export class SafetyRuleService {
       });
     }
 
+    const helmetDuration =
+      this.extractHelmetDuration(config as any) ??
+      DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration;
+
     return {
       id: config.id,
       siteId: config.siteId,
       confidenceThreshold: Number(config.confidenceThreshold),
-      confirmationDuration: config.confirmationDuration,
+      helmetConfirmationDuration: helmetDuration,
+      confirmationDuration: helmetDuration,
+      vestConfirmationDuration:
+        config.vestConfirmationDuration !== null &&
+        config.vestConfirmationDuration !== undefined
+          ? Number(config.vestConfirmationDuration)
+          : DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
       cooldownDuration: config.cooldownDuration,
       enableNoHelmet: config.enableNoHelmet,
       enableNoVest: config.enableNoVest,
@@ -162,11 +202,21 @@ export class SafetyRuleService {
       userAgent: meta?.userAgent,
     });
 
+    const updatedHelmetDuration =
+      this.extractHelmetDuration(updated as any) ??
+      DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration;
+
     return {
       id: updated.id,
       siteId: updated.siteId,
       confidenceThreshold: Number(updated.confidenceThreshold),
-      confirmationDuration: updated.confirmationDuration,
+      helmetConfirmationDuration: updatedHelmetDuration,
+      confirmationDuration: updatedHelmetDuration,
+      vestConfirmationDuration:
+        updated.vestConfirmationDuration !== null &&
+        updated.vestConfirmationDuration !== undefined
+          ? Number(updated.vestConfirmationDuration)
+          : DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
       cooldownDuration: updated.cooldownDuration,
       enableNoHelmet: updated.enableNoHelmet,
       enableNoVest: updated.enableNoVest,
@@ -197,7 +247,15 @@ export class SafetyRuleService {
     if (!config) {
       // Fallback sang cameraClient nếu có dữ liệu legacy
       const remote = await this.cameraClient.findCameraConfig(cameraId, token);
-      if (remote && (remote.confidenceThreshold !== undefined || remote.enableNoHelmet !== undefined)) {
+      if (
+        remote &&
+        (remote.confidenceThreshold !== undefined ||
+          remote.helmetConfirmationDuration !== undefined ||
+          remote.confirmationDuration !== undefined ||
+          remote.vestConfirmationDuration !== undefined ||
+          remote.enableNoHelmet !== undefined)
+      ) {
+        const remoteHelmetDuration = this.extractHelmetDuration(remote);
         return {
           id: remote.id,
           cameraId: remote.cameraId,
@@ -205,9 +263,12 @@ export class SafetyRuleService {
             remote.confidenceThreshold !== null && remote.confidenceThreshold !== undefined
               ? Number(remote.confidenceThreshold)
               : null,
-          confirmationDuration:
-            remote.confirmationDuration !== null && remote.confirmationDuration !== undefined
-              ? Number(remote.confirmationDuration)
+          helmetConfirmationDuration: remoteHelmetDuration,
+          confirmationDuration: remoteHelmetDuration,
+          vestConfirmationDuration:
+            remote.vestConfirmationDuration !== null &&
+            remote.vestConfirmationDuration !== undefined
+              ? Number(remote.vestConfirmationDuration)
               : null,
           cooldownDuration: remote.cooldownDuration ?? null,
           enableNoHelmet: remote.enableNoHelmet ?? null,
@@ -223,7 +284,9 @@ export class SafetyRuleService {
         id: "",
         cameraId,
         confidenceThreshold: null,
+        helmetConfirmationDuration: null,
         confirmationDuration: null,
+        vestConfirmationDuration: null,
         cooldownDuration: null,
         enableNoHelmet: null,
         enableNoVest: null,
@@ -234,6 +297,7 @@ export class SafetyRuleService {
       };
     }
 
+    const camHelmetDuration = this.extractHelmetDuration(config);
     return {
       id: config.id,
       cameraId: config.cameraId,
@@ -241,9 +305,12 @@ export class SafetyRuleService {
         config.confidenceThreshold !== null && config.confidenceThreshold !== undefined
           ? Number(config.confidenceThreshold)
           : null,
-      confirmationDuration:
-        config.confirmationDuration !== null && config.confirmationDuration !== undefined
-          ? Number(config.confirmationDuration)
+      helmetConfirmationDuration: camHelmetDuration,
+      confirmationDuration: camHelmetDuration,
+      vestConfirmationDuration:
+        config.vestConfirmationDuration !== null &&
+        config.vestConfirmationDuration !== undefined
+          ? Number(config.vestConfirmationDuration)
           : null,
       cooldownDuration: config.cooldownDuration ?? null,
       enableNoHelmet: config.enableNoHelmet ?? null,
@@ -321,6 +388,7 @@ export class SafetyRuleService {
       userAgent: meta?.userAgent,
     });
 
+    const updatedCamHelmetDuration = this.extractHelmetDuration(updated);
     return {
       id: updated.id,
       cameraId: updated.cameraId,
@@ -328,9 +396,12 @@ export class SafetyRuleService {
         updated.confidenceThreshold !== null && updated.confidenceThreshold !== undefined
           ? Number(updated.confidenceThreshold)
           : null,
-      confirmationDuration:
-        updated.confirmationDuration !== null && updated.confirmationDuration !== undefined
-          ? Number(updated.confirmationDuration)
+      helmetConfirmationDuration: updatedCamHelmetDuration,
+      confirmationDuration: updatedCamHelmetDuration,
+      vestConfirmationDuration:
+        updated.vestConfirmationDuration !== null &&
+        updated.vestConfirmationDuration !== undefined
+          ? Number(updated.vestConfirmationDuration)
           : null,
       cooldownDuration: updated.cooldownDuration ?? null,
       enableNoHelmet: updated.enableNoHelmet ?? null,
@@ -449,16 +520,27 @@ export class SafetyRuleService {
     const siteConfig = await this.repository.findSiteSafetyConfig(siteId);
     const cameraConfig = cameraSafetyOverride || cameraHardware;
 
+    const cameraHelmetDuration = this.extractHelmetDuration(cameraConfig);
+    const siteHelmetDuration = this.extractHelmetDuration(siteConfig as any);
+
     // Kiểm tra xem camera có trường override nào không
     if (
       cameraConfig &&
-      (cameraConfig.confidenceThreshold !== null && cameraConfig.confidenceThreshold !== undefined ||
-        cameraConfig.confirmationDuration !== null && cameraConfig.confirmationDuration !== undefined ||
-        cameraConfig.cooldownDuration !== null && cameraConfig.cooldownDuration !== undefined ||
-        cameraConfig.enableNoHelmet !== null && cameraConfig.enableNoHelmet !== undefined ||
-        cameraConfig.enableNoVest !== null && cameraConfig.enableNoVest !== undefined ||
-        cameraConfig.enableRestrictedArea !== null && cameraConfig.enableRestrictedArea !== undefined ||
-        cameraConfig.modelVersionId !== null && cameraConfig.modelVersionId !== undefined)
+      ((cameraConfig.confidenceThreshold !== null &&
+        cameraConfig.confidenceThreshold !== undefined) ||
+        cameraHelmetDuration !== null ||
+        (cameraConfig.vestConfirmationDuration !== null &&
+          cameraConfig.vestConfirmationDuration !== undefined) ||
+        (cameraConfig.cooldownDuration !== null &&
+          cameraConfig.cooldownDuration !== undefined) ||
+        (cameraConfig.enableNoHelmet !== null &&
+          cameraConfig.enableNoHelmet !== undefined) ||
+        (cameraConfig.enableNoVest !== null &&
+          cameraConfig.enableNoVest !== undefined) ||
+        (cameraConfig.enableRestrictedArea !== null &&
+          cameraConfig.enableRestrictedArea !== undefined) ||
+        (cameraConfig.modelVersionId !== null &&
+          cameraConfig.modelVersionId !== undefined))
     ) {
       isCameraOverride = true;
     }
@@ -473,12 +555,21 @@ export class SafetyRuleService {
           ? Number(siteConfig.confidenceThreshold)
           : DEFAULT_SAFETY_CONFIG.confidenceThreshold;
 
-    const confirmationDuration =
-      cameraConfig?.confirmationDuration !== null &&
-      cameraConfig?.confirmationDuration !== undefined
-        ? Number(cameraConfig.confirmationDuration)
-        : (siteConfig?.confirmationDuration ??
-          DEFAULT_SAFETY_CONFIG.confirmationDuration);
+    const helmetConfirmationDuration =
+      cameraHelmetDuration !== null
+        ? cameraHelmetDuration
+        : siteHelmetDuration !== null
+          ? siteHelmetDuration
+          : DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration;
+
+    const vestConfirmationDuration =
+      cameraConfig?.vestConfirmationDuration !== null &&
+      cameraConfig?.vestConfirmationDuration !== undefined
+        ? Number(cameraConfig.vestConfirmationDuration)
+        : siteConfig?.vestConfirmationDuration !== null &&
+            siteConfig?.vestConfirmationDuration !== undefined
+          ? Number(siteConfig.vestConfirmationDuration)
+          : DEFAULT_SAFETY_CONFIG.vestConfirmationDuration;
 
     const cooldownDuration =
       cameraConfig?.cooldownDuration !== null &&
@@ -534,7 +625,9 @@ export class SafetyRuleService {
       cameraName: camera ? camera.name : null,
       cameraCode: camera ? camera.code : null,
       confidenceThreshold,
-      confirmationDuration,
+      helmetConfirmationDuration,
+      confirmationDuration: helmetConfirmationDuration,
+      vestConfirmationDuration,
       cooldownDuration,
       rules: {
         enableNoHelmet,

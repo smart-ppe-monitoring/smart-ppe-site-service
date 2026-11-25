@@ -342,6 +342,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
         siteId,
         confidenceThreshold: 0.8,
         confirmationDuration: 3,
+        vestConfirmationDuration: 4,
         cooldownDuration: 30,
         enableNoHelmet: true,
         enableNoVest: true,
@@ -688,7 +689,9 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
         cameraName: "Cam 1",
         cameraCode: "C-01",
         confidenceThreshold: 0.8,
+        helmetConfirmationDuration: 3,
         confirmationDuration: 3,
+        vestConfirmationDuration: 4,
         cooldownDuration: 30,
         rules: {
           enableNoHelmet: true,

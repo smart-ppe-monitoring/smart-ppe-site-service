@@ -1,6 +1,8 @@
 export const DEFAULT_SAFETY_CONFIG = {
   confidenceThreshold: 0.8,
-  confirmationDuration: 2, // 2 seconds
+  helmetConfirmationDuration: 2, // 2 seconds (Helmet)
+  confirmationDuration: 2, // Backward-compatible alias for Helmet
+  vestConfirmationDuration: 4, // 4 seconds (Vest)
   cooldownDuration: 30, // 30 seconds
   enableNoHelmet: true,
   enableNoVest: true,

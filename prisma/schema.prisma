@@ -50,18 +50,19 @@ model Zone {
 }
 
 model SiteSafetyConfig {
-  id                   String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  siteId               String   @unique @map("site_id") @db.Uuid
-  confidenceThreshold  Decimal  @default(0.80) @map("confidence_threshold") @db.Decimal(5, 4)
-  confirmationDuration Int      @default(2) @map("confirmation_duration")
-  cooldownDuration     Int      @default(30) @map("cooldown_duration")
-  enableNoHelmet       Boolean  @default(true) @map("enable_no_helmet")
-  enableNoVest         Boolean  @default(true) @map("enable_no_vest")
-  enableRestrictedArea Boolean  @default(true) @map("enable_restricted_area")
-  modelVersionId       String?  @map("model_version_id") @db.VarChar(100)
-  updatedBy            String?  @map("updated_by") @db.Uuid
-  createdAt            DateTime @default(now()) @map("created_at")
-  updatedAt            DateTime @updatedAt @map("updated_at")
+  id                         String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  siteId                     String   @unique @map("site_id") @db.Uuid
+  confidenceThreshold        Decimal  @default(0.80) @map("confidence_threshold") @db.Decimal(5, 4)
+  helmetConfirmationDuration Float    @default(2) @map("helmet_confirmation_duration")
+  vestConfirmationDuration   Float    @default(4) @map("vest_confirmation_duration")
+  cooldownDuration           Int      @default(30) @map("cooldown_duration")
+  enableNoHelmet             Boolean  @default(true) @map("enable_no_helmet")
+  enableNoVest               Boolean  @default(true) @map("enable_no_vest")
+  enableRestrictedArea       Boolean  @default(true) @map("enable_restricted_area")
+  modelVersionId             String?  @map("model_version_id") @db.VarChar(100)
+  updatedBy                  String?  @map("updated_by") @db.Uuid
+  createdAt                  DateTime @default(now()) @map("created_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
 
   site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
 
@@ -69,18 +70,19 @@ model SiteSafetyConfig {
 }
 
 model CameraSafetyConfig {
-  id                   String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  cameraId             String   @unique @map("camera_id") @db.Uuid
-  confidenceThreshold  Decimal? @map("confidence_threshold") @db.Decimal(5, 4)
-  confirmationDuration Float?   @map("confirmation_duration")
-  cooldownDuration     Int?     @map("cooldown_duration")
-  enableNoHelmet       Boolean? @map("enable_no_helmet")
-  enableNoVest         Boolean? @map("enable_no_vest")
-  enableRestrictedArea Boolean? @map("enable_restricted_area")
-  modelVersionId       String?  @map("model_version_id") @db.VarChar(100)
-  updatedBy            String?  @map("updated_by") @db.Uuid
-  createdAt            DateTime @default(now()) @map("created_at")
-  updatedAt            DateTime @updatedAt @map("updated_at")
+  id                         String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  cameraId                   String   @unique @map("camera_id") @db.Uuid
+  confidenceThreshold        Decimal? @map("confidence_threshold") @db.Decimal(5, 4)
+  helmetConfirmationDuration Float?   @map("helmet_confirmation_duration")
+  vestConfirmationDuration   Float?   @map("vest_confirmation_duration")
+  cooldownDuration           Int?     @map("cooldown_duration")
+  enableNoHelmet             Boolean? @map("enable_no_helmet")
+  enableNoVest               Boolean? @map("enable_no_vest")
+  enableRestrictedArea       Boolean? @map("enable_restricted_area")
+  modelVersionId             String?  @map("model_version_id") @db.VarChar(100)
+  updatedBy                  String?  @map("updated_by") @db.Uuid
+  createdAt                  DateTime @default(now()) @map("created_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
 
   @@map("camera_safety_configs")
 }

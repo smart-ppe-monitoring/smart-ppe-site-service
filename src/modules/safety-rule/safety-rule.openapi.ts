@@ -53,7 +53,7 @@ export function registerSafetyRuleOpenApi(): void {
     summary:
       "Phân giải cấu hình an toàn & AI hiệu lực tức thời (Effective Config Resolution cho AI Pipeline & UI)",
     description:
-      "Giải quyết theo thứ bậc ưu tiên: Camera Override -> Site Level -> System Default kèm đa giác vùng cấm và phiên bản mô hình AI.",
+      "Giải quyết theo thứ bậc ưu tiên: Camera Override -> Site Level -> System Default kèm đa giác vùng cấm, phiên bản mô hình AI và trả về độc lập helmetConfirmationDuration (Mũ bảo hộ), vestConfirmationDuration (Áo phản quang) cùng alias tương thích ngược confirmationDuration.",
     security: [{ BearerAuth: [] }],
     request: { query: effectiveSafetyConfigQuerySchema },
     responses: {

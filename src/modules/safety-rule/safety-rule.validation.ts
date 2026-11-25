@@ -37,6 +37,17 @@ export const updateSiteSafetyConfigSchema = z
         `Ngưỡng độ tin cậy tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIDENCE_THRESHOLD}`,
       )
       .optional(),
+    helmetConfirmationDuration: z
+      .number()
+      .min(
+        SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION,
+        `Thời gian xác nhận mũ bảo hộ tối thiểu là ${SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION} giây`,
+      )
+      .max(
+        SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
+        `Thời gian xác nhận mũ bảo hộ tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
+      )
+      .optional(),
     confirmationDuration: z
       .number()
       .min(
@@ -46,6 +57,17 @@ export const updateSiteSafetyConfigSchema = z
       .max(
         SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
         `Thời gian xác nhận tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
+      )
+      .optional(),
+    vestConfirmationDuration: z
+      .number()
+      .min(
+        SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION,
+        `Thời gian xác nhận áo phản quang tối thiểu là ${SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION} giây`,
+      )
+      .max(
+        SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
+        `Thời gian xác nhận áo phản quang tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
       )
       .optional(),
     cooldownDuration: z
@@ -95,6 +117,18 @@ export const updateCameraSafetyConfigSchema = z
       )
       .nullable()
       .optional(),
+    helmetConfirmationDuration: z
+      .number()
+      .min(
+        SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION,
+        `Thời gian xác nhận mũ bảo hộ tối thiểu là ${SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION} giây`,
+      )
+      .max(
+        SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
+        `Thời gian xác nhận mũ bảo hộ tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
+      )
+      .nullable()
+      .optional(),
     confirmationDuration: z
       .number()
       .min(
@@ -104,6 +138,18 @@ export const updateCameraSafetyConfigSchema = z
       .max(
         SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
         `Thời gian xác nhận tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
+      )
+      .nullable()
+      .optional(),
+    vestConfirmationDuration: z
+      .number()
+      .min(
+        SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION,
+        `Thời gian xác nhận áo phản quang tối thiểu là ${SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION} giây`,
+      )
+      .max(
+        SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
+        `Thời gian xác nhận áo phản quang tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
       )
       .nullable()
       .optional(),

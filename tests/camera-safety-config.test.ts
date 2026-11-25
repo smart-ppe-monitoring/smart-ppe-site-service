@@ -6,9 +6,11 @@ import {
   updateSiteSafetyConfigSchema,
   effectiveSafetyConfigQuerySchema,
 } from "../src/modules/safety-rule/safety-rule.validation";
+import { updateSiteSafetyConfigSchema as updateSiteRouteSafetyConfigSchema } from "../src/modules/site/site.validation";
 import { SafetyRuleService } from "../src/modules/safety-rule/safety-rule.service";
 import { SafetyRuleCacheService } from "../src/modules/safety-rule/safety-rule-cache.service";
 import { CONFIG_RESOLUTION_SOURCE } from "../src/modules/safety-rule/safety-rule.constant";
+import { CameraServiceClient } from "../src/clients/camera.client";
 
 describe("Camera Safety Config & Contact Officers Suite", () => {
   // ── 1. Contact Officers Schema Validation ──────────────────────────────────
@@ -327,6 +329,377 @@ describe("Camera Safety Config & Contact Officers Suite", () => {
       assert.equal(effective.rules.enableRestrictedArea, false);
       assert.equal(effective.captureFps, 10);
       assert.equal(effective.motionSensitivity, 75);
+    });
+  });
+
+  // ── 4. Issue #3: Independent helmetConfirmationDuration & vestConfirmationDuration ──
+  describe("4. Independent helmetConfirmationDuration & vestConfirmationDuration (Issue #3)", () => {
+    it("should validate helmetConfirmationDuration, vestConfirmationDuration, and legacy confirmationDuration across schemas", () => {
+      assert.equal(
+        updateSiteSafetyConfigSchema.safeParse({
+          helmetConfirmationDuration: 2.0,
+          vestConfirmationDuration: 4.5,
+        }).success,
+        true,
+      );
+      assert.equal(
+        updateSiteSafetyConfigSchema.safeParse({
+          confirmationDuration: 2.0,
+          vestConfirmationDuration: 4.5,
+        }).success,
+        true,
+      );
+      assert.equal(
+        updateSiteSafetyConfigSchema.safeParse({
+          vestConfirmationDuration: 6.0,
+        }).success,
+        true,
+      );
+      assert.equal(
+        updateSiteRouteSafetyConfigSchema.safeParse({
+          helmetConfirmationDuration: 2.5,
+          vestConfirmationDuration: 4.0,
+        }).success,
+        true,
+      );
+      assert.equal(
+        updateCameraSafetyConfigSchema.safeParse({
+          helmetConfirmationDuration: 2.0,
+          vestConfirmationDuration: null,
+        }).success,
+        true,
+      );
+
+      // Out-of-range checks (< 1 or > 60)
+      assert.equal(
+        updateSiteSafetyConfigSchema.safeParse({
+          helmetConfirmationDuration: 0.5,
+        }).success,
+        false,
+      );
+      assert.equal(
+        updateSiteSafetyConfigSchema.safeParse({
+          vestConfirmationDuration: 0.5,
+        }).success,
+        false,
+      );
+      assert.equal(
+        updateSiteRouteSafetyConfigSchema.safeParse({
+          vestConfirmationDuration: 61,
+        }).success,
+        false,
+      );
+      assert.equal(
+        updateCameraSafetyConfigSchema.safeParse({
+          vestConfirmationDuration: 61,
+        }).success,
+        false,
+      );
+    });
+
+    it("getSystemDefault should return independent helmetConfirmationDuration (2s), vestConfirmationDuration (4s), and alias confirmationDuration (2s)", () => {
+      const service = new SafetyRuleService(
+        {} as any,
+        {} as any,
+        {} as any,
+        new SafetyRuleCacheService(),
+      );
+      const defaults = service.getSystemDefault();
+      assert.equal(defaults.helmetConfirmationDuration, 2);
+      assert.equal(defaults.confirmationDuration, 2);
+      assert.equal(defaults.vestConfirmationDuration, 4);
+      assert.equal(defaults.source, CONFIG_RESOLUTION_SOURCE.SYSTEM_DEFAULT);
+    });
+
+    it("should store and return independent helmetConfirmationDuration & vestConfirmationDuration for site and camera configs", async () => {
+      const now = new Date();
+      let siteUpsertData: any = null;
+      let camUpsertData: any = null;
+
+      const mockRepo = {
+        findSiteById: async (id: string) => ({ id, name: "Site A", code: "SA" }),
+        findSiteSafetyConfig: async () => null,
+        upsertSiteSafetyConfig: async (siteId: string, data: any) => {
+          siteUpsertData = data;
+          const helmetVal =
+            data.helmetConfirmationDuration !== undefined
+              ? data.helmetConfirmationDuration
+              : (data.confirmationDuration ?? 2);
+          return {
+            id: "site-cfg-1",
+            siteId,
+            confidenceThreshold: data.confidenceThreshold ?? 0.8,
+            helmetConfirmationDuration: helmetVal,
+            vestConfirmationDuration: data.vestConfirmationDuration ?? 4,
+            cooldownDuration: data.cooldownDuration ?? 30,
+            enableNoHelmet: true,
+            enableNoVest: true,
+            enableRestrictedArea: true,
+            modelVersionId: null,
+            updatedBy: null,
+            createdAt: now,
+            updatedAt: now,
+          };
+        },
+        findCameraSafetyConfig: async (cameraId: string) => ({
+          id: "cam-cfg-1",
+          cameraId,
+          confidenceThreshold: null,
+          helmetConfirmationDuration: 2.0,
+          vestConfirmationDuration: null,
+          cooldownDuration: null,
+          enableNoHelmet: null,
+          enableNoVest: null,
+          enableRestrictedArea: null,
+          modelVersionId: null,
+          createdAt: now,
+          updatedAt: now,
+        }),
+        upsertCameraSafetyConfig: async (cameraId: string, data: any) => {
+          camUpsertData = data;
+          const helmetVal =
+            data.helmetConfirmationDuration !== undefined
+              ? data.helmetConfirmationDuration
+              : (data.confirmationDuration ?? null);
+          return {
+            id: "cam-cfg-1",
+            cameraId,
+            confidenceThreshold: data.confidenceThreshold ?? null,
+            helmetConfirmationDuration: helmetVal,
+            vestConfirmationDuration: data.vestConfirmationDuration ?? null,
+            cooldownDuration: data.cooldownDuration ?? null,
+            enableNoHelmet: data.enableNoHelmet ?? null,
+            enableNoVest: data.enableNoVest ?? null,
+            enableRestrictedArea: data.enableRestrictedArea ?? null,
+            modelVersionId: data.modelVersionId ?? null,
+            createdAt: now,
+            updatedAt: now,
+          };
+        },
+        recordAuditLog: async () => {},
+      };
+
+      const mockCameraClient = {
+        findCameraById: async (id: string) => ({
+          id,
+          siteId: "site-1",
+          name: "CAM-01",
+          code: "CAM-01",
+        }),
+        findCameraConfig: async () => null,
+      };
+
+      const service = new SafetyRuleService(
+        mockRepo as any,
+        mockCameraClient as any,
+        { findActiveModelVersion: async () => null } as any,
+        new SafetyRuleCacheService(),
+      );
+
+      const provisioned = await service.getSiteSafetyConfig("site-1");
+      assert.equal(provisioned.helmetConfirmationDuration, 2);
+      assert.equal(provisioned.confirmationDuration, 2);
+      assert.equal(provisioned.vestConfirmationDuration, 4);
+      assert.equal(siteUpsertData.helmetConfirmationDuration, 2);
+      assert.equal(siteUpsertData.vestConfirmationDuration, 4);
+
+      const updatedSite = await service.updateSiteSafetyConfig("site-1", {
+        helmetConfirmationDuration: 2.5,
+        vestConfirmationDuration: 5.5,
+      });
+      assert.equal(updatedSite.helmetConfirmationDuration, 2.5);
+      assert.equal(updatedSite.confirmationDuration, 2.5);
+      assert.equal(updatedSite.vestConfirmationDuration, 5.5);
+
+      // Legacy alias precedence: helmetConfirmationDuration wins over confirmationDuration if both sent
+      const precedenceSite = await service.updateSiteSafetyConfig("site-1", {
+        helmetConfirmationDuration: 3.5,
+        confirmationDuration: 9.0,
+        vestConfirmationDuration: 6.0,
+      });
+      assert.equal(precedenceSite.helmetConfirmationDuration, 3.5);
+      assert.equal(precedenceSite.confirmationDuration, 3.5);
+      assert.equal(precedenceSite.vestConfirmationDuration, 6.0);
+
+      const camCfg = await service.getCameraSafetyConfig("cam-1");
+      assert.equal(camCfg.helmetConfirmationDuration, 2.0);
+      assert.equal(camCfg.confirmationDuration, 2.0);
+      assert.equal(camCfg.vestConfirmationDuration, null);
+
+      const updatedCam = await service.updateCameraSafetyConfig("cam-1", {
+        helmetConfirmationDuration: 2.0,
+        vestConfirmationDuration: 4.0,
+      });
+      assert.equal(camUpsertData.helmetConfirmationDuration, 2.0);
+      assert.equal(camUpsertData.vestConfirmationDuration, 4.0);
+      assert.equal(updatedCam.helmetConfirmationDuration, 2.0);
+      assert.equal(updatedCam.confirmationDuration, 2.0);
+      assert.equal(updatedCam.vestConfirmationDuration, 4.0);
+    });
+
+    it("getEffectiveConfig should resolve helmetConfirmationDuration, vestConfirmationDuration, and alias confirmationDuration independently across all fallback tiers", async () => {
+      const makeService = (siteConfig: any, cameraSafety: any) =>
+        new SafetyRuleService(
+          {
+            findSiteById: async (id: string) => ({
+              id,
+              name: "Site X",
+              code: "SX",
+            }),
+            findSiteSafetyConfig: async () => siteConfig,
+            findCameraSafetyConfig: async () => cameraSafety,
+            findRestrictedAreas: async () => [],
+          } as any,
+          {
+            findCameraById: async (id: string) => ({
+              id,
+              siteId: "site-1",
+              name: "CAM-01",
+              code: "CAM-01",
+              zoneId: null,
+            }),
+            findCameraConfig: async () => null,
+          } as any,
+          { findActiveModelVersion: async () => null } as any,
+          new SafetyRuleCacheService(),
+        );
+
+      // 1. System default (no site config, no camera override)
+      const sysEffective = await makeService(null, null).getEffectiveConfig({
+        siteId: "site-1",
+      });
+      assert.equal(sysEffective.source, CONFIG_RESOLUTION_SOURCE.SYSTEM_DEFAULT);
+      assert.equal(sysEffective.helmetConfirmationDuration, 2);
+      assert.equal(sysEffective.confirmationDuration, 2);
+      assert.equal(sysEffective.vestConfirmationDuration, 4);
+
+      // 2. Site level (no camera override)
+      const siteEffective = await makeService(
+        {
+          siteId: "site-1",
+          confidenceThreshold: 0.8,
+          helmetConfirmationDuration: 2.5,
+          vestConfirmationDuration: 5.0,
+          cooldownDuration: 30,
+          enableNoHelmet: true,
+          enableNoVest: true,
+          enableRestrictedArea: true,
+        },
+        null,
+      ).getEffectiveConfig({ siteId: "site-1", cameraId: "cam-1" });
+      assert.equal(siteEffective.source, CONFIG_RESOLUTION_SOURCE.SITE_LEVEL);
+      assert.equal(siteEffective.helmetConfirmationDuration, 2.5);
+      assert.equal(siteEffective.confirmationDuration, 2.5);
+      assert.equal(siteEffective.vestConfirmationDuration, 5.0);
+
+      // 3. Backward compatibility: legacy client only sends confirmationDuration: 2.0, vestConfirmationDuration: null
+      const legacyEffective = await makeService(
+        {
+          siteId: "site-1",
+          confidenceThreshold: 0.8,
+          helmetConfirmationDuration: 3.0,
+          vestConfirmationDuration: 5.0,
+          cooldownDuration: 30,
+          enableNoHelmet: true,
+          enableNoVest: true,
+          enableRestrictedArea: true,
+        },
+        {
+          id: "cam-cfg-legacy",
+          cameraId: "cam-1",
+          confirmationDuration: 2.0,
+          vestConfirmationDuration: null,
+        },
+      ).getEffectiveConfig({ siteId: "site-1", cameraId: "cam-1" });
+      assert.equal(legacyEffective.source, CONFIG_RESOLUTION_SOURCE.CAMERA_OVERRIDE);
+      assert.equal(legacyEffective.helmetConfirmationDuration, 2.0);
+      assert.equal(legacyEffective.confirmationDuration, 2.0);
+      assert.equal(legacyEffective.vestConfirmationDuration, 5.0); // Not overwritten to 2.0!
+
+      // 4. Camera overrides only vestConfirmationDuration (helmetConfirmationDuration stays inherited from site)
+      const vestOnlyOverride = await makeService(
+        {
+          siteId: "site-1",
+          confidenceThreshold: 0.8,
+          helmetConfirmationDuration: 2.5,
+          vestConfirmationDuration: 4.0,
+          cooldownDuration: 30,
+          enableNoHelmet: true,
+          enableNoVest: true,
+          enableRestrictedArea: true,
+        },
+        {
+          id: "cam-cfg-vest",
+          cameraId: "cam-1",
+          helmetConfirmationDuration: null,
+          vestConfirmationDuration: 6.0,
+        },
+      ).getEffectiveConfig({ siteId: "site-1", cameraId: "cam-1" });
+      assert.equal(vestOnlyOverride.source, CONFIG_RESOLUTION_SOURCE.CAMERA_OVERRIDE);
+      assert.equal(vestOnlyOverride.helmetConfirmationDuration, 2.5);
+      assert.equal(vestOnlyOverride.confirmationDuration, 2.5);
+      assert.equal(vestOnlyOverride.vestConfirmationDuration, 6.0);
+
+      // 5. Camera saves Helmet 2.0s and Vest 4.0s simultaneously (FE /cameras/[id] flow)
+      const bothEffective = await makeService(
+        {
+          siteId: "site-1",
+          confidenceThreshold: 0.8,
+          helmetConfirmationDuration: 3.0,
+          vestConfirmationDuration: 5.0,
+          cooldownDuration: 30,
+          enableNoHelmet: true,
+          enableNoVest: true,
+          enableRestrictedArea: true,
+        },
+        {
+          id: "cam-cfg-both",
+          cameraId: "cam-1",
+          helmetConfirmationDuration: 2.0,
+          vestConfirmationDuration: 4.0,
+        },
+      ).getEffectiveConfig({ siteId: "site-1", cameraId: "cam-1" });
+      assert.equal(bothEffective.source, CONFIG_RESOLUTION_SOURCE.CAMERA_OVERRIDE);
+      assert.equal(bothEffective.helmetConfirmationDuration, 2.0);
+      assert.equal(bothEffective.confirmationDuration, 2.0);
+      assert.equal(bothEffective.vestConfirmationDuration, 4.0);
+    });
+
+    it("CameraServiceClient.upsertCameraSafetyConfig should forward and return helmetConfirmationDuration, vestConfirmationDuration, and alias", async () => {
+      const originalFetch = global.fetch;
+      let capturedBody: any = null;
+
+      global.fetch = (async (_url: any, init?: any) => {
+        capturedBody = JSON.parse(init?.body || "{}");
+        return new Response(
+          JSON.stringify({
+            data: {
+              id: "cfg-cam-1",
+              cameraId: "cam-1",
+              helmetConfirmationDuration: capturedBody.helmetConfirmationDuration,
+              confirmationDuration: capturedBody.confirmationDuration,
+              vestConfirmationDuration: capturedBody.vestConfirmationDuration,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }) as typeof fetch;
+
+      try {
+        const client = new CameraServiceClient("http://camera-service:8892");
+        const result = await client.upsertCameraSafetyConfig("cam-1", {
+          helmetConfirmationDuration: 2.0,
+          vestConfirmationDuration: 4.0,
+        });
+        assert.equal(capturedBody.helmetConfirmationDuration, 2.0);
+        assert.equal(capturedBody.confirmationDuration, 2.0);
+        assert.equal(capturedBody.vestConfirmationDuration, 4.0);
+        assert.equal(result?.helmetConfirmationDuration, 2.0);
+        assert.equal(result?.confirmationDuration, 2.0);
+        assert.equal(result?.vestConfirmationDuration, 4.0);
+      } finally {
+        global.fetch = originalFetch;
+      }
     });
   });
 });

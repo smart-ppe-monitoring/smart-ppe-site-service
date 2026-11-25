@@ -77,14 +77,22 @@ export class SafetyRuleRepository {
     data: UpdateSiteSafetyConfigDto,
     updatedBy?: string,
   ) {
+    const helmetConfirm =
+      data.helmetConfirmationDuration !== undefined
+        ? data.helmetConfirmationDuration
+        : data.confirmationDuration;
+
     return this.siteDb.siteSafetyConfig.upsert({
       where: { siteId },
       update: {
         ...(data.confidenceThreshold !== undefined && {
           confidenceThreshold: data.confidenceThreshold,
         }),
-        ...(data.confirmationDuration !== undefined && {
-          confirmationDuration: data.confirmationDuration,
+        ...(helmetConfirm !== undefined && {
+          helmetConfirmationDuration: helmetConfirm,
+        }),
+        ...(data.vestConfirmationDuration !== undefined && {
+          vestConfirmationDuration: data.vestConfirmationDuration,
         }),
         ...(data.cooldownDuration !== undefined && {
           cooldownDuration: data.cooldownDuration,
@@ -107,9 +115,11 @@ export class SafetyRuleRepository {
         siteId,
         confidenceThreshold:
           data.confidenceThreshold ?? DEFAULT_SAFETY_CONFIG.confidenceThreshold,
-        confirmationDuration:
-          data.confirmationDuration ??
-          DEFAULT_SAFETY_CONFIG.confirmationDuration,
+        helmetConfirmationDuration:
+          helmetConfirm ?? DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
+        vestConfirmationDuration:
+          data.vestConfirmationDuration ??
+          DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
         cooldownDuration:
           data.cooldownDuration ?? DEFAULT_SAFETY_CONFIG.cooldownDuration,
         enableNoHelmet:
@@ -164,12 +174,20 @@ export class SafetyRuleRepository {
     data: UpdateCameraSafetyConfigDto,
     updatedBy?: string,
   ) {
+    const helmetConfirm =
+      data.helmetConfirmationDuration !== undefined
+        ? data.helmetConfirmationDuration
+        : data.confirmationDuration;
+
     const updateData: Record<string, unknown> = {};
     if (data.confidenceThreshold !== undefined) {
       updateData.confidenceThreshold = data.confidenceThreshold;
     }
-    if (data.confirmationDuration !== undefined) {
-      updateData.confirmationDuration = data.confirmationDuration;
+    if (helmetConfirm !== undefined) {
+      updateData.helmetConfirmationDuration = helmetConfirm;
+    }
+    if (data.vestConfirmationDuration !== undefined) {
+      updateData.vestConfirmationDuration = data.vestConfirmationDuration;
     }
     if (data.cooldownDuration !== undefined) {
       updateData.cooldownDuration = data.cooldownDuration;
@@ -196,7 +214,8 @@ export class SafetyRuleRepository {
       create: {
         cameraId,
         confidenceThreshold: data.confidenceThreshold ?? null,
-        confirmationDuration: data.confirmationDuration ?? null,
+        helmetConfirmationDuration: helmetConfirm ?? null,
+        vestConfirmationDuration: data.vestConfirmationDuration ?? null,
         cooldownDuration: data.cooldownDuration ?? null,
         enableNoHelmet: data.enableNoHelmet ?? null,
         enableNoVest: data.enableNoVest ?? null,
