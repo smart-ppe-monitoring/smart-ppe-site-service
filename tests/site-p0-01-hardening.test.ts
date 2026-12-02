@@ -181,7 +181,7 @@ describe("SITE-P0-01 Security Hardening", () => {
 
     it("rejects Bearer JWT missing purpose claim (fail-closed) with 401", async () => {
       const token = jwt.sign(
-        { sub: "u-1", email: "u1@example.com", role: ROLES.OPERATOR },
+        { sub: "u-1", email: "u1@example.com", role: ROLES.SAFETY_OFFICER },
         privateKey,
         { algorithm: "RS256", expiresIn: "1h" },
       );
@@ -197,7 +197,7 @@ describe("SITE-P0-01 Security Hardening", () => {
 
     it("rejects Bearer JWT with type='TEMP' with 401", async () => {
       const token = jwt.sign(
-        { sub: "u-1", email: "u1@example.com", role: ROLES.OPERATOR, purpose: JWT_PURPOSE.ACCESS, type: "TEMP" },
+        { sub: "u-1", email: "u1@example.com", role: ROLES.SAFETY_OFFICER, purpose: JWT_PURPOSE.ACCESS, type: "TEMP" },
         privateKey,
         { algorithm: "RS256", expiresIn: "1h" },
       );

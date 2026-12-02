@@ -1033,7 +1033,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
         {
           sub: "user-pwd-reset",
           email: "mustchange@site.com",
-          role: ROLES.OPERATOR,
+          role: ROLES.SAFETY_OFFICER,
           mustChangePassword: true,
           purpose: JWT_PURPOSE.ACCESS,
         },
@@ -1065,7 +1065,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
         {
           sub: "user-normal",
           email: "normal@site.com",
-          role: ROLES.OPERATOR,
+          role: ROLES.SAFETY_OFFICER,
           mustChangePassword: false,
           purpose: JWT_PURPOSE.ACCESS,
         },
@@ -2009,7 +2009,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
             user: {
               id: "m2m-service-user",
               email: "m2m@example.com",
-              role: ROLES.OPERATOR,
+              role: ROLES.SAFETY_OFFICER,
               permissions: [PERMISSIONS.PPE_SITE_READ, PERMISSIONS.PPE_SITE_MANAGE],
             },
             apiKey: {
@@ -2074,7 +2074,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
         {
           sub: "m2m-jwt-sub",
           email: "jwt-m2m@example.com",
-          role: ROLES.OPERATOR,
+          role: ROLES.SAFETY_OFFICER,
           apiKeyId: "jwt-key-id-456",
           apiKeyName: "JWT M2M Key",
           apiKeyPermissions: [PERMISSIONS.PPE_SITE_READ],
@@ -2479,7 +2479,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
       const guard = maintenanceGuard({ isMaintenanceMode: false });
       const req = {
         url: "/api/v1/sites",
-        user: { role: ROLES.OPERATOR },
+        user: { role: ROLES.SAFETY_OFFICER },
       } as unknown as Request;
 
       let nextCalled = false;
@@ -2497,7 +2497,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
       const guard = maintenanceGuard({ isMaintenanceMode: true });
       const req = {
         url: "/api/v1/sites",
-        user: { role: ROLES.OPERATOR },
+        user: { role: ROLES.SAFETY_OFFICER },
       } as unknown as Request;
 
       let errorThrown: any = null;
@@ -2533,7 +2533,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
       const guard = maintenanceGuard({ isMaintenanceMode: true });
       const req = {
         url: "/api/v1/sites",
-        user: { role: ROLES.OPERATOR, permissions: ["MAINTENANCE_BYPASS"] },
+        user: { role: ROLES.SAFETY_OFFICER, permissions: ["MAINTENANCE_BYPASS"] },
       } as unknown as Request;
 
       let nextCalled = false;
@@ -2555,7 +2555,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
       for (const exemptPath of exemptPaths) {
         const req = {
           url: exemptPath,
-          user: { role: ROLES.OPERATOR },
+          user: { role: ROLES.SAFETY_OFFICER },
         } as unknown as Request;
 
         let nextCalled = false;
@@ -2577,7 +2577,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
         const guard = maintenanceGuard();
         const req = {
           url: "/api/v1/sites",
-          user: { role: ROLES.OPERATOR },
+          user: { role: ROLES.SAFETY_OFFICER },
         } as unknown as Request;
 
         let errorThrown: any = null;
