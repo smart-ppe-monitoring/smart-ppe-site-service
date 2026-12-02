@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { safetyRuleController } from "./safety-rule.controller";
 import { authMiddleware } from "../../middlewares/auth.middleware";
+import { maintenanceGuard } from "../../middlewares/maintenance.middleware";
 import { requireInternalServiceToken } from "../../middlewares/internal-auth.middleware";
 import { requirePermission } from "../../middlewares/permission.middleware";
 import { validate } from "../../middlewares/validate.middleware";
@@ -35,6 +36,7 @@ router.get(
 router.get(
   "/system-default",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_READ),
   controller.getSystemDefault,
 );
@@ -43,6 +45,7 @@ router.get(
 router.get(
   "/effective",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_READ),
   validate(effectiveSafetyConfigQuerySchema, "query"),
   controller.getEffectiveConfig,
@@ -52,6 +55,7 @@ router.get(
 router.get(
   "/sites/:siteId",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_READ),
   validate(siteIdParamSchema, "params"),
   controller.getSiteSafetyConfig,
@@ -60,6 +64,7 @@ router.get(
 router.put(
   "/sites/:siteId",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_MANAGE),
   validate(siteIdParamSchema, "params"),
   validate(updateSiteSafetyConfigSchema),
@@ -70,6 +75,7 @@ router.put(
 router.get(
   "/cameras/:cameraId",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_READ),
   validate(cameraIdParamSchema, "params"),
   controller.getCameraSafetyConfig,
@@ -78,6 +84,7 @@ router.get(
 router.put(
   "/cameras/:cameraId",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_MANAGE),
   validate(cameraIdParamSchema, "params"),
   validate(updateCameraSafetyConfigSchema),
@@ -87,6 +94,7 @@ router.put(
 router.delete(
   "/cameras/:cameraId",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_MANAGE),
   validate(cameraIdParamSchema, "params"),
   controller.deleteCameraSafetyConfig,
@@ -96,6 +104,7 @@ router.delete(
 router.post(
   "/cache/invalidate",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_MANAGE),
   validate(invalidateCacheSchema),
   controller.invalidateCache,

@@ -5,7 +5,45 @@ import { AppError } from "../common/errors/app-error";
 import { ERROR_CODE } from "../common/errors/error-code";
 import { JWT_PURPOSE, JWT_ALGORITHM } from "../common/constants/jwt.constant";
 import { hashApiKey } from "../common/helpers/crypto.helper";
+import { defaultJwksResolver } from "../common/helpers/jwks.helper";
 import { getSharedRateLimitRedisClient } from "./rate-limit.middleware";
+
+async function verifyRs256TokenWithJwks(
+  token: string,
+  kid?: string,
+): Promise<any> {
+  const staticKey = jwtConfig.publicKey;
+  const jwksUri = (jwtConfig as any).authJwksUrl as string | undefined;
+
+  if (staticKey) {
+    try {
+      return jwt.verify(token, staticKey, {
+        algorithms: [JWT_ALGORITHM.RS256],
+      });
+    } catch (err) {
+      if (!kid || !jwksUri) {
+        throw err;
+      }
+    }
+  }
+
+  if (!jwksUri) {
+    throw new AppError(
+      "Cấu hình khóa công khai RS256 chưa sẵn sàng",
+      500,
+      ERROR_CODE.INTERNAL_SERVER_ERROR,
+    );
+  }
+
+  const resolvedKey = await defaultJwksResolver.resolveKey(
+    jwksUri,
+    kid,
+    Boolean(staticKey && kid),
+  );
+  return jwt.verify(token, resolvedKey, {
+    algorithms: [JWT_ALGORITHM.RS256],
+  });
+}
 
 export function extractTokenFromRequest(req: Request): string | undefined {
   let token = req.cookies?.accessToken;
@@ -96,38 +134,42 @@ export async function authMiddleware(
       }
     }
 
-    // 2. Try verifying as an RS256 JWT M2M API token
-    if (trimmedKey.split(".").length === 3 && jwtConfig.publicKey) {
+    // 2. Try verifying as an RS256 JWT M2M API token (hỗ trợ cả static key lẫn runtime AUTH_JWKS_URL)
+    if (trimmedKey.split(".").length === 3 && (jwtConfig.publicKey || (jwtConfig as any).authJwksUrl)) {
       try {
-        const payload: any = jwt.verify(trimmedKey, jwtConfig.publicKey, {
-          algorithms: [JWT_ALGORITHM.RS256],
-        });
-        if (payload && typeof payload === "object") {
-          assertValidAccessTokenClaims(payload);
-          req.user = {
-            id: payload.id || payload.sub,
-            email: payload.email || "",
-            role: payload.role || "API_CLIENT",
-            roleId: payload.roleId,
-            siteId: payload.siteId || null,
-            siteIds: Array.isArray(payload.siteIds)
-              ? payload.siteIds
-              : payload.siteId
-                ? [payload.siteId]
-                : [],
-            permissions: Array.isArray(payload.permissions) ? payload.permissions : [],
-          };
-          req.apiKey = {
-            id: payload.apiKeyId || payload.keyId || payload.sub || "api-key-jwt",
-            name: payload.apiKeyName || payload.name || "API Key",
-            prefix: payload.apiKeyPrefix || payload.prefix || "ak_",
-            permissions: Array.isArray(payload.apiKeyPermissions)
-              ? payload.apiKeyPermissions
-              : Array.isArray(payload.permissions)
-                ? payload.permissions
-                : [],
-          };
-          return next();
+        const decodedApi = jwt.decode(trimmedKey, { complete: true });
+        if (decodedApi && typeof decodedApi === "object" && decodedApi.header?.alg === JWT_ALGORITHM.RS256) {
+          const payload: any = await verifyRs256TokenWithJwks(
+            trimmedKey,
+            typeof decodedApi.header.kid === "string" ? decodedApi.header.kid : undefined,
+          );
+          if (payload && typeof payload === "object") {
+            assertValidAccessTokenClaims(payload);
+            req.user = {
+              id: payload.id || payload.sub,
+              email: payload.email || "",
+              role: payload.role || "API_CLIENT",
+              roleId: payload.roleId,
+              siteId: payload.siteId || null,
+              siteIds: Array.isArray(payload.siteIds)
+                ? payload.siteIds
+                : payload.siteId
+                  ? [payload.siteId]
+                  : [],
+              permissions: Array.isArray(payload.permissions) ? payload.permissions : [],
+            };
+            req.apiKey = {
+              id: payload.apiKeyId || payload.keyId || payload.sub || "api-key-jwt",
+              name: payload.apiKeyName || payload.name || "API Key",
+              prefix: payload.apiKeyPrefix || payload.prefix || "ak_",
+              permissions: Array.isArray(payload.apiKeyPermissions)
+                ? payload.apiKeyPermissions
+                : Array.isArray(payload.permissions)
+                  ? payload.permissions
+                  : [],
+            };
+            return next();
+          }
         }
       } catch (err: any) {
         if (err instanceof AppError) {
@@ -193,7 +235,7 @@ export async function authMiddleware(
       return;
     }
 
-    const { alg } = decoded.header;
+    const { alg, kid } = decoded.header;
     let payload: any;
 
     if (alg !== JWT_ALGORITHM.RS256) {
@@ -207,7 +249,8 @@ export async function authMiddleware(
       return;
     }
 
-    if (!jwtConfig.publicKey) {
+    const jwksUri = (jwtConfig as any).authJwksUrl as string | undefined;
+    if (!jwtConfig.publicKey && !jwksUri) {
       next(
         new AppError(
           "Cấu hình khóa công khai RS256 chưa sẵn sàng",
@@ -218,9 +261,10 @@ export async function authMiddleware(
       return;
     }
 
-    payload = jwt.verify(token, jwtConfig.publicKey, {
-      algorithms: [JWT_ALGORITHM.RS256],
-    });
+    payload = await verifyRs256TokenWithJwks(
+      token,
+      typeof kid === "string" ? kid : undefined,
+    );
 
     if (!payload || typeof payload !== "object") {
       next(new AppError("Token không hợp lệ", 401, ERROR_CODE.UNAUTHORIZED));

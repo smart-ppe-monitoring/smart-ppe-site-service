@@ -850,6 +850,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
       JWT_REFRESH_SECRET: "b".repeat(32),
       ALLOWED_ORIGINS: "https://app.smart-ppe.com",
       ENCRYPTION_KEY: "c".repeat(32),
+      GATEWAY_INTERNAL_SECRET: "g".repeat(32),
       GOOGLE_OAUTH_ALLOWED_REDIRECT_URIS: "https://app.smart-ppe.com/callback",
     };
 

@@ -18,7 +18,6 @@ import {
   requestIdMiddleware,
   requireGatewayOrigin,
 } from "./middlewares/request-id.middleware";
-import { maintenanceGuard } from "./middlewares/maintenance.middleware";
 import { envConfig } from "./config/env.config";
 import { sitePrisma } from "./database/site.client";
 import { buildOpenApiSpec } from "./config/openapi/openapi.registry";
@@ -155,14 +154,12 @@ siteApp.use(
   "/api/v1/sites",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   siteRouter,
 );
 siteApp.use(
   "/sites",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   siteRouter,
 );
 
@@ -170,14 +167,12 @@ siteApp.use(
   "/api/v1/zones",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   zoneRouter,
 );
 siteApp.use(
   "/zones",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   zoneRouter,
 );
 
@@ -185,14 +180,12 @@ siteApp.use(
   "/api/v1/restricted-areas",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   restrictedAreaRouter,
 );
 siteApp.use(
   "/restricted-areas",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   restrictedAreaRouter,
 );
 
@@ -200,14 +193,12 @@ siteApp.use(
   "/api/v1/safety-rules",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   safetyRuleRouter,
 );
 siteApp.use(
   "/safety-rules",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   safetyRuleRouter,
 );
 

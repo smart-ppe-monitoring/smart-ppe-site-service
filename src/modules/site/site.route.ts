@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { siteController } from "./site.controller";
 import { authMiddleware } from "../../middlewares/auth.middleware";
+import { maintenanceGuard } from "../../middlewares/maintenance.middleware";
 import { requirePermission } from "../../middlewares/permission.middleware";
 import { validate } from "../../middlewares/validate.middleware";
 import { PERMISSIONS } from "../../common/constants/permission.constant";
@@ -28,6 +29,7 @@ export const siteRouter = Router();
 siteRouter.get(
   "/",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SITE_READ),
   validate(siteQuerySchema, "query"),
   siteController.findAllSites,
@@ -36,6 +38,7 @@ siteRouter.get(
 siteRouter.post(
   "/",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SITE_MANAGE),
   validate(createSiteSchema),
   siteController.createSite,
@@ -44,6 +47,7 @@ siteRouter.post(
 siteRouter.get(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SITE_READ),
   validate(siteIdParamSchema, "params"),
   siteController.findSiteById,
@@ -52,6 +56,7 @@ siteRouter.get(
 siteRouter.put(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SITE_MANAGE),
   validate(siteIdParamSchema, "params"),
   validate(updateSiteSchema),
@@ -61,6 +66,7 @@ siteRouter.put(
 siteRouter.delete(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SITE_MANAGE),
   validate(siteIdParamSchema, "params"),
   siteController.deleteSite,
@@ -69,6 +75,7 @@ siteRouter.delete(
 siteRouter.post(
   "/:id/archive",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SITE_MANAGE),
   validate(siteIdParamSchema, "params"),
   siteController.archiveSite,
@@ -78,6 +85,7 @@ siteRouter.post(
 siteRouter.get(
   "/:id/safety-config",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_READ),
   validate(siteIdParamSchema, "params"),
   siteController.getSafetyConfig,
@@ -86,6 +94,7 @@ siteRouter.get(
 siteRouter.put(
   "/:id/safety-config",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_MANAGE),
   validate(siteIdParamSchema, "params"),
   validate(updateSiteSafetyConfigSchema),
@@ -96,6 +105,7 @@ siteRouter.put(
 siteRouter.get(
   "/:id/zones",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_ZONE_READ),
   validate(siteIdParamSchema, "params"),
   validate(zoneQuerySchema, "query"),
@@ -105,6 +115,7 @@ siteRouter.get(
 siteRouter.post(
   "/:id/zones",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_ZONE_MANAGE),
   validate(siteIdParamSchema, "params"),
   validate(createZoneSchema.omit({ siteId: true })),
@@ -115,6 +126,7 @@ siteRouter.post(
 siteRouter.get(
   "/:id/restricted-areas",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_RESTRICTED_AREA_READ),
   validate(siteIdParamSchema, "params"),
   validate(restrictedAreaQuerySchema, "query"),
@@ -124,6 +136,7 @@ siteRouter.get(
 siteRouter.post(
   "/:id/restricted-areas",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_RESTRICTED_AREA_MANAGE),
   validate(siteIdParamSchema, "params"),
   validate(createRestrictedAreaSchema.omit({ siteId: true })),
@@ -136,6 +149,7 @@ export const zoneRouter = Router();
 zoneRouter.get(
   "/",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_ZONE_READ),
   validate(zoneQuerySchema, "query"),
   siteController.findAllZones,
@@ -144,6 +158,7 @@ zoneRouter.get(
 zoneRouter.post(
   "/",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_ZONE_MANAGE),
   validate(createZoneDirectSchema),
   siteController.createZone,
@@ -152,6 +167,7 @@ zoneRouter.post(
 zoneRouter.get(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_ZONE_READ),
   validate(zoneIdParamSchema, "params"),
   siteController.findZoneById,
@@ -160,6 +176,7 @@ zoneRouter.get(
 zoneRouter.put(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_ZONE_MANAGE),
   validate(zoneIdParamSchema, "params"),
   validate(updateZoneSchema),
@@ -169,6 +186,7 @@ zoneRouter.put(
 zoneRouter.delete(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_ZONE_MANAGE),
   validate(zoneIdParamSchema, "params"),
   siteController.deleteZone,
@@ -177,6 +195,7 @@ zoneRouter.delete(
 zoneRouter.get(
   "/:id/restricted-areas",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_RESTRICTED_AREA_READ),
   validate(zoneIdParamSchema, "params"),
   validate(restrictedAreaQuerySchema, "query"),
@@ -189,6 +208,7 @@ export const restrictedAreaRouter = Router();
 restrictedAreaRouter.get(
   "/",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_RESTRICTED_AREA_READ),
   validate(restrictedAreaQuerySchema, "query"),
   siteController.findAllRestrictedAreas,
@@ -197,6 +217,7 @@ restrictedAreaRouter.get(
 restrictedAreaRouter.post(
   "/",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_RESTRICTED_AREA_MANAGE),
   validate(createRestrictedAreaDirectSchema),
   siteController.createRestrictedArea,
@@ -205,6 +226,7 @@ restrictedAreaRouter.post(
 restrictedAreaRouter.get(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_RESTRICTED_AREA_READ),
   validate(restrictedAreaIdParamSchema, "params"),
   siteController.findRestrictedAreaById,
@@ -213,6 +235,7 @@ restrictedAreaRouter.get(
 restrictedAreaRouter.put(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_RESTRICTED_AREA_MANAGE),
   validate(restrictedAreaIdParamSchema, "params"),
   validate(updateRestrictedAreaSchema),
@@ -222,6 +245,7 @@ restrictedAreaRouter.put(
 restrictedAreaRouter.delete(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_RESTRICTED_AREA_MANAGE),
   validate(restrictedAreaIdParamSchema, "params"),
   siteController.deleteRestrictedArea,
