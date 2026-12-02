@@ -41,10 +41,18 @@ export interface RemoteCameraConfig {
 export class CameraServiceClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly retryDelaysMs: number[];
 
-  constructor(baseUrl?: string, timeoutMs = 5000) {
+  constructor(
+    baseUrl?: string,
+    timeoutMs = 5000,
+    options?: { retryDelaysMs?: number[] },
+  ) {
     this.baseUrl = (baseUrl || envConfig.camera.serviceUrl).replace(/\/+$/, "");
     this.timeoutMs = timeoutMs;
+    this.retryDelaysMs =
+      options?.retryDelaysMs ??
+      (envConfig.nodeEnv === "test" ? [0] : [0, 200, 600]);
   }
 
   private async request<T>(
@@ -254,6 +262,97 @@ export class CameraServiceClient {
       },
     );
     return result !== null;
+  }
+
+  private async postInternalEventWithRetry(
+    endpoint: string,
+    payload: Record<string, unknown>,
+  ): Promise<{ notified: boolean; affectedCount: number }> {
+    const url = `${this.baseUrl}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
+
+    for (let attempt = 0; attempt < this.retryDelaysMs.length; attempt += 1) {
+      const delayMs = this.retryDelaysMs[attempt] ?? 0;
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "x-request-id": `req-site-${Date.now()}`,
+      };
+      if (envConfig.internalService.token) {
+        headers[GATEWAY_HEADERS.INTERNAL_SERVICE_TOKEN] =
+          envConfig.internalService.token;
+      }
+      if (envConfig.gateway.internalSecret) {
+        headers["x-gateway-secret"] = envConfig.gateway.internalSecret;
+      }
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          signal: controller.signal,
+          headers,
+          body: JSON.stringify(payload),
+        });
+
+        if (res.ok) {
+          const body = (await res.json()) as any;
+          return {
+            notified: true,
+            affectedCount: Number(body?.data?.affectedCount ?? 0),
+          };
+        }
+
+        const isRetryable = res.status >= 500 || res.status === 429;
+        console.warn(
+          `[CameraClient] Internal event ${endpoint} failed with status ${res.status} (attempt ${attempt + 1}/${this.retryDelaysMs.length})`,
+        );
+        if (!isRetryable) {
+          return { notified: false, affectedCount: 0 };
+        }
+      } catch (err: unknown) {
+        const errorMsg = (err as Error)?.message || String(err);
+        console.warn(
+          `[CameraClient] Failed to dispatch ${endpoint} (attempt ${attempt + 1}/${this.retryDelaysMs.length}):`,
+          errorMsg,
+        );
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    return { notified: false, affectedCount: 0 };
+  }
+
+  /**
+   * Đồng bộ xóa mềm camera khi công trường bị xóa cưỡng bức (M2M internal event + retry).
+   */
+  async notifySiteDeleted(payload: {
+    siteId: string;
+    deletedAt?: string;
+    reason?: string;
+  }): Promise<{ notified: boolean; affectedCount: number }> {
+    return this.postInternalEventWithRetry(
+      "/api/v1/cameras/internal/events/site-deleted",
+      payload,
+    );
+  }
+
+  /**
+   * Đồng bộ gỡ zoneId khỏi camera khi phân khu bị xóa (M2M internal event + retry).
+   */
+  async notifyZoneDeleted(payload: {
+    zoneId: string;
+    siteId?: string;
+    deletedAt?: string;
+  }): Promise<{ notified: boolean; affectedCount: number }> {
+    return this.postInternalEventWithRetry(
+      "/api/v1/cameras/internal/events/zone-deleted",
+      payload,
+    );
   }
 }
 

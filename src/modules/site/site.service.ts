@@ -24,6 +24,10 @@ import {
   SafetyRuleCacheService,
   safetyRuleCacheService,
 } from "../safety-rule/safety-rule-cache.service";
+import {
+  CameraServiceClient,
+  cameraServiceClient,
+} from "../../clients/camera.client";
 
 export interface UserContext {
   id?: string;
@@ -83,15 +87,24 @@ export class SiteService {
   private readonly repository: SiteRepository;
   private readonly audit?: SiteAuditLogger;
   private readonly cache: SafetyRuleCacheService;
+  private readonly cameraClient: Pick<
+    CameraServiceClient,
+    "notifySiteDeleted" | "notifyZoneDeleted"
+  >;
 
   constructor(
     repository?: SiteRepository,
     audit?: SiteAuditLogger,
     cache?: SafetyRuleCacheService,
+    cameraClient?: Pick<
+      CameraServiceClient,
+      "notifySiteDeleted" | "notifyZoneDeleted"
+    >,
   ) {
     this.repository = repository || siteRepository;
     this.audit = audit !== undefined ? audit : defaultSiteAuditLogger;
     this.cache = cache || safetyRuleCacheService;
+    this.cameraClient = cameraClient || cameraServiceClient;
   }
 
   /**
@@ -282,6 +295,19 @@ export class SiteService {
 
     const deleted = await this.repository.deleteSite(id);
 
+    await this.cameraClient
+      .notifySiteDeleted({
+        siteId: id,
+        deletedAt: new Date().toISOString(),
+        reason: "SITE_FORCE_DELETED",
+      })
+      .catch((err: unknown) => {
+        console.warn(
+          `[SiteService] Failed to notify camera-service for deleted site ${id}:`,
+          (err as Error)?.message || err,
+        );
+      });
+
     // Ghi AuditLog xóa công trường
     await this.audit?.recordLog({
       actorId,
@@ -413,7 +439,22 @@ export class SiteService {
       );
     }
 
-    return this.repository.deleteZone(id);
+    const deleted = await this.repository.deleteZone(id);
+
+    await this.cameraClient
+      .notifyZoneDeleted({
+        zoneId: id,
+        siteId: zone.siteId,
+        deletedAt: new Date().toISOString(),
+      })
+      .catch((err: unknown) => {
+        console.warn(
+          `[SiteService] Failed to notify camera-service for deleted zone ${id}:`,
+          (err as Error)?.message || err,
+        );
+      });
+
+    return deleted;
   }
 
   // ── Safety Config Operations ───────────────────────────────────────────────
