@@ -134,8 +134,13 @@ export class SafetyRuleCacheService {
 
   invalidateSite(siteId?: string, isRemote = false): void {
     if (!siteId) return;
+    const exactKey = `effective:site:${siteId}`;
+    const prefixedKey = `effective:site:${siteId}:`;
     for (const key of this.cache.keys()) {
-      if (key.includes(siteId)) {
+      const matches = key.startsWith("effective:site:")
+        ? key === exactKey || key.startsWith(prefixedKey)
+        : key.includes(siteId);
+      if (matches) {
         this.cache.delete(key);
         this.cleanCameraIndexKey(key);
       }
@@ -189,6 +194,21 @@ export class SafetyRuleCacheService {
     this.subscriberClient = subscriber;
     if (publisher) this.publisherClient = publisher;
     this.setupSubscriber(subscriber);
+  }
+
+  async closePubSub(): Promise<void> {
+    if (this.subscriberClient) {
+      try {
+        if (typeof this.subscriberClient.quit === "function") {
+          await this.subscriberClient.quit();
+        } else if (typeof this.subscriberClient.disconnect === "function") {
+          this.subscriberClient.disconnect();
+        }
+      } catch {
+        // Ignore close errors during shutdown
+      }
+      this.subscriberClient = null;
+    }
   }
 
   private setupSubscriber(subscriber: any): void {

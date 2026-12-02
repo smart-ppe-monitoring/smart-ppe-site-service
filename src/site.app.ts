@@ -12,7 +12,10 @@ import {
   zoneRouter,
   restrictedAreaRouter,
 } from "./modules/site/site.route";
-import { safetyRuleRouter } from "./modules/safety-rule/safety-rule.route";
+import {
+  safetyRuleRouter,
+  safetyRuleInternalRouter,
+} from "./modules/safety-rule/safety-rule.route";
 import { rateLimitMiddleware } from "./middlewares/rate-limit.middleware";
 import {
   requestIdMiddleware,
@@ -187,6 +190,17 @@ siteApp.use(
   requireGatewayOrigin,
   rateLimitMiddleware,
   restrictedAreaRouter,
+);
+
+siteApp.use(
+  "/api/v1/safety-rules/internal",
+  rateLimitMiddleware,
+  safetyRuleInternalRouter,
+);
+siteApp.use(
+  "/safety-rules/internal",
+  rateLimitMiddleware,
+  safetyRuleInternalRouter,
 );
 
 siteApp.use(

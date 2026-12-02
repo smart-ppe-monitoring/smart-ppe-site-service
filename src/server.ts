@@ -8,11 +8,31 @@ try {
   // Graceful fallback if not supported in runtime
 }
 
+import IORedis from "ioredis";
 import siteApp from "./site.app";
 import { envConfig } from "./config/env.config";
 import { sitePrisma } from "./database/site.client";
+import { safetyRuleCacheService } from "./modules/safety-rule/safety-rule-cache.service";
+import { getSharedRateLimitRedisClient } from "./middlewares/rate-limit.middleware";
 
 const PORT = envConfig.site.port;
+
+if (envConfig.redis.enabled && process.env.NODE_ENV !== "test") {
+  const pubSubSubscriber = new IORedis({
+    host: envConfig.redis.host,
+    port: envConfig.redis.port,
+    password: envConfig.redis.password,
+    lazyConnect: true,
+    maxRetriesPerRequest: 1,
+    retryStrategy: (times) => Math.min(times * 200, 5000),
+  });
+  pubSubSubscriber.on("error", () => {});
+  pubSubSubscriber.connect().catch(() => {});
+  safetyRuleCacheService.initPubSub(
+    pubSubSubscriber,
+    getSharedRateLimitRedisClient(),
+  );
+}
 
 /**
  * Site Microservice Process (:8891)
@@ -67,7 +87,8 @@ export async function handleSiteShutdown(signal: string): Promise<void> {
       });
     });
 
-    // 3. Disconnect database client
+    // 3. Disconnect Redis Pub/Sub & database client
+    await safetyRuleCacheService.closePubSub().catch(() => {});
     await sitePrisma.$disconnect().catch((err: any) => {
       console.warn("[Site Service] Error disconnecting sitePrisma:", err.message);
     });

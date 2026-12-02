@@ -257,6 +257,7 @@ export class SiteService {
     }
 
     const updated = await this.repository.updateSite(id, data);
+    this.cache?.invalidateSite?.(id);
 
     // Ghi AuditLog cập nhật công trường
     await this.audit?.recordLog({
@@ -294,6 +295,7 @@ export class SiteService {
     }
 
     const deleted = await this.repository.deleteSite(id);
+    this.cache?.invalidateSite?.(id);
 
     await this.cameraClient
       .notifySiteDeleted({
@@ -327,6 +329,7 @@ export class SiteService {
     this.assertSiteAccess(id, user);
     const site = await this.findSiteById(id, user);
     const archived = await this.repository.archiveSite(id);
+    this.cache?.invalidateSite?.(id);
 
     await this.audit?.recordLog({
       actorId: user?.id,
@@ -361,7 +364,9 @@ export class SiteService {
       );
     }
 
-    return this.repository.createZone(data);
+    const created = await this.repository.createZone(data);
+    this.cache?.invalidateSite?.(data.siteId);
+    return created;
   }
 
   async findZoneById(id: string, user?: UserContext) {
@@ -420,7 +425,9 @@ export class SiteService {
       }
     }
 
-    return this.repository.updateZone(id, data);
+    const updated = await this.repository.updateZone(id, data);
+    this.cache?.invalidateSite?.(zone.siteId);
+    return updated;
   }
 
   async deleteZone(id: string, force = false, user?: UserContext) {
@@ -440,6 +447,7 @@ export class SiteService {
     }
 
     const deleted = await this.repository.deleteZone(id);
+    this.cache?.invalidateSite?.(zone.siteId);
 
     await this.cameraClient
       .notifyZoneDeleted({
@@ -514,7 +522,9 @@ export class SiteService {
       }
     }
 
-    return this.repository.createRestrictedArea(data);
+    const created = await this.repository.createRestrictedArea(data);
+    this.cache?.invalidateSite?.(data.siteId);
+    return created;
   }
 
   async findRestrictedAreaById(id: string, user?: UserContext) {
@@ -587,12 +597,16 @@ export class SiteService {
       }
     }
 
-    return this.repository.updateRestrictedArea(id, data);
+    const updated = await this.repository.updateRestrictedArea(id, data);
+    this.cache?.invalidateSite?.(area.siteId);
+    return updated;
   }
 
   async deleteRestrictedArea(id: string, user?: UserContext) {
-    await this.findRestrictedAreaById(id, user);
-    return this.repository.deleteRestrictedArea(id);
+    const area = await this.findRestrictedAreaById(id, user);
+    const deleted = await this.repository.deleteRestrictedArea(id);
+    this.cache?.invalidateSite?.(area.siteId);
+    return deleted;
   }
 }
 

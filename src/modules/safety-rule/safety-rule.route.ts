@@ -16,9 +16,23 @@ import {
 import { PERMISSIONS } from "../../common/constants/permission.constant";
 
 const router = Router();
+const internalRouter = Router();
 const controller = safetyRuleController;
 
-// ── 0. Internal M2M Endpoints (Dành cho AI Live Engine 24/7) ───────────────
+// ── 0. Internal M2M Endpoints (Dành cho AI Live Engine 24/7 — mounted outside requireGatewayOrigin) ──
+internalRouter.get(
+  "/system-default",
+  requireInternalServiceToken,
+  controller.getSystemDefault,
+);
+
+internalRouter.get(
+  "/effective",
+  requireInternalServiceToken,
+  validate(effectiveSafetyConfigQuerySchema, "query"),
+  controller.getInternalEffectiveConfig,
+);
+
 router.get(
   "/internal/system-default",
   requireInternalServiceToken,
@@ -110,5 +124,6 @@ router.post(
   controller.invalidateCache,
 );
 
+export const safetyRuleInternalRouter = internalRouter;
 export const safetyRuleRouter = router;
 export default router;

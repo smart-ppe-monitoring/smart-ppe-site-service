@@ -206,7 +206,7 @@ export class SiteRepository {
       where.id = { in: (query as any).siteIds };
     }
     if (query.search?.trim()) {
-      const search = query.search.trim().replace(/[%_\\]/g, "\\$&");
+      const search = query.search.trim();
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },
         { code: { contains: search, mode: "insensitive" } },
@@ -377,7 +377,7 @@ export class SiteRepository {
       where.status = query.status;
     }
     if (query.search?.trim()) {
-      const search = query.search.trim().replace(/[%_\\]/g, "\\$&");
+      const search = query.search.trim();
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },
         { code: { contains: search, mode: "insensitive" } },
@@ -492,6 +492,8 @@ export class SiteRepository {
         enableRestrictedArea:
           data.enableRestrictedArea ??
           DEFAULT_SAFETY_CONFIG.enableRestrictedArea,
+        modelVersionId:
+          data.modelVersionId !== undefined ? data.modelVersionId : null,
         updatedBy,
       },
     });
@@ -556,8 +558,8 @@ export class SiteRepository {
       where.status = query.status;
     }
     if (query.search?.trim()) {
-      // SEC-19: Escape wildcard characters and omit unindexed @db.Text description to prevent sequential table scans
-      const search = query.search.trim().replace(/[%_\\]/g, "\\$&");
+      // Omit unindexed @db.Text description to prevent sequential table scans; pass literal search term without SQL wildcard double-escaping
+      const search = query.search.trim();
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },
       ];

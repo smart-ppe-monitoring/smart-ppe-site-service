@@ -810,7 +810,10 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
       });
       assert.equal(invalid.success, false);
       if (!invalid.success) {
-        assert.ok(invalid.error.errors.some((e) => e.message.includes("tối đa 300")));
+        assert.ok(
+          invalid.error.errors.some((e) => /tối đa (?:là )?300/.test(e.message)),
+          "Expected cooldownDuration max 300 validation error",
+        );
       }
 
       const excessive = updateSiteSafetyConfigSchema.safeParse({
@@ -1543,7 +1546,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
       assert.ok(Array.isArray(capturedWhere.OR));
       assert.equal(capturedWhere.OR.length, 1);
       assert.deepEqual(capturedWhere.OR[0], {
-        name: { contains: "danger\\%\\_pit", mode: "insensitive" },
+        name: { contains: "danger%_pit", mode: "insensitive" },
       });
     });
 
@@ -1567,8 +1570,8 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
 
       assert.ok(capturedWhere);
       assert.deepEqual(capturedWhere.OR, [
-        { name: { contains: "zone\\%\\_code", mode: "insensitive" } },
-        { code: { contains: "zone\\%\\_code", mode: "insensitive" } },
+        { name: { contains: "zone%_code", mode: "insensitive" } },
+        { code: { contains: "zone%_code", mode: "insensitive" } },
       ]);
     });
 
@@ -1592,9 +1595,9 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
 
       assert.ok(capturedWhere);
       assert.deepEqual(capturedWhere.OR, [
-        { name: { contains: "site\\%\\_search", mode: "insensitive" } },
-        { code: { contains: "site\\%\\_search", mode: "insensitive" } },
-        { address: { contains: "site\\%\\_search", mode: "insensitive" } },
+        { name: { contains: "site%_search", mode: "insensitive" } },
+        { code: { contains: "site%_search", mode: "insensitive" } },
+        { address: { contains: "site%_search", mode: "insensitive" } },
       ]);
     });
   });

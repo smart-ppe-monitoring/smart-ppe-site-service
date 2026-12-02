@@ -4,7 +4,6 @@ import {
   ZONE_STATUS,
   RESTRICTED_AREA_STATUS,
 } from "../../common/constants/site.constant";
-import { SAFETY_RULE_LIMITS } from "../safety-rule/safety-rule.constant";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -207,69 +206,8 @@ export const zoneQuerySchema = z.object({
   sortOrder: z.enum(["asc", "desc"]).optional(),
 });
 
-// ── Safety Config Schemas ────────────────────────────────────────────────────
-const MODEL_VERSION_REGEX = /^[a-zA-Z0-9._-]+$/;
-
-export const updateSiteSafetyConfigSchema = z
-  .object({
-    confidenceThreshold: z
-      .number()
-      .min(0.1, "Ngưỡng tin cậy phải từ 0.10 đến 1.00")
-      .max(1.0, "Ngưỡng tin cậy không được vượt quá 1.00")
-      .optional(),
-    helmetConfirmationDuration: z
-      .number()
-      .min(
-        SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION,
-        `Thời gian xác nhận mũ bảo hộ tối thiểu là ${SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION} giây`,
-      )
-      .max(
-        SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
-        `Thời gian xác nhận mũ bảo hộ tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
-      )
-      .optional(),
-    confirmationDuration: z
-      .number()
-      .min(0.5, "Thời gian xác nhận phải từ 0.5 đến 60 giây")
-      .max(60, "Thời gian xác nhận tối đa 60 giây")
-      .optional(),
-    vestConfirmationDuration: z
-      .number()
-      .min(
-        SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION,
-        `Thời gian xác nhận áo phản quang tối thiểu là ${SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION} giây`,
-      )
-      .max(
-        SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
-        `Thời gian xác nhận áo phản quang tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
-      )
-      .optional(),
-    cooldownDuration: z
-      .number()
-      .int()
-      .min(5, "Thời gian cooldown phải từ 5 đến 300 giây")
-      .max(300, "Thời gian cooldown tối đa 300 giây")
-      .optional(),
-    enableNoHelmet: z.boolean().optional(),
-    enableNoVest: z.boolean().optional(),
-    enableRestrictedArea: z.boolean().optional(),
-    modelVersionId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .regex(
-        MODEL_VERSION_REGEX,
-        "Mã phiên bản mô hình chỉ gồm chữ cái, số, gạch dưới, gạch ngang và dấu chấm",
-      )
-      .refine((val) => !val.includes(".."), "Mã phiên bản không được chứa '..'")
-      .nullable()
-      .optional(),
-  })
-  .refine(
-    (data) => Object.keys(data).length > 0,
-    "Cần cung cấp ít nhất một trường để cập nhật",
-  );
+// ── Safety Config Schemas (canonical single-source re-export) ────────────────
+export { updateSiteSafetyConfigSchema } from "../safety-rule/safety-rule.validation";
 
 // ── Restricted Area Schemas ──────────────────────────────────────────────────
 export const polygonPointSchema = z.object({
