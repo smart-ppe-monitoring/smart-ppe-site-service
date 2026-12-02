@@ -166,14 +166,31 @@ export class SiteRepository {
     }
   }
 
-  async findSiteById(id: string) {
+  async findSiteById(
+    id: string,
+    options: {
+      includeZones?: boolean;
+      includeSafetyConfigs?: boolean;
+      zonesLimit?: number;
+    } = {},
+  ) {
+    const {
+      includeZones = false,
+      includeSafetyConfigs = false,
+      zonesLimit = 100,
+    } = options;
     const site = await (this.db as any).site.findUnique({
       where: { id },
       include: {
-        safetyConfigs: true,
-        zones: {
-          orderBy: { code: "asc" },
-        },
+        ...(includeSafetyConfigs ? { safetyConfigs: true } : {}),
+        ...(includeZones
+          ? {
+              zones: {
+                orderBy: { code: "asc" },
+                take: zonesLimit,
+              },
+            }
+          : {}),
         _count: {
           select: {
             zones: true,

@@ -17,6 +17,17 @@ export const siteIdParamSchema = z.object({
   id: uuidSchema,
 });
 
+const optionalBooleanQuery = z.preprocess((val) => {
+  if (val === "true" || val === true) return true;
+  if (val === "false" || val === false) return false;
+  return undefined;
+}, z.boolean().optional());
+
+export const siteDetailQuerySchema = z.object({
+  includeZones: optionalBooleanQuery.default(false),
+  includeSafetyConfigs: optionalBooleanQuery.default(true),
+});
+
 export const zoneIdParamSchema = z.object({
   id: uuidSchema,
 });

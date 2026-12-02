@@ -189,9 +189,19 @@ export class SiteService {
     return created;
   }
 
-  async findSiteById(id: string, user?: UserContext) {
+  async findSiteById(
+    id: string,
+    user?: UserContext,
+    options?: {
+      includeZones?: boolean;
+      includeSafetyConfigs?: boolean;
+      zonesLimit?: number;
+    },
+  ) {
     this.assertSiteAccess(id, user);
-    const site = await this.repository.findSiteById(id);
+    const site = options
+      ? await this.repository.findSiteById(id, options)
+      : await this.repository.findSiteById(id);
     if (!site) {
       throw new AppError(
         "Không tìm thấy công trường",

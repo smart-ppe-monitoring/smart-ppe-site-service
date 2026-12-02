@@ -7,6 +7,7 @@ import { validate } from "../../middlewares/validate.middleware";
 import { PERMISSIONS } from "../../common/constants/permission.constant";
 import {
   siteIdParamSchema,
+  siteDetailQuerySchema,
   zoneIdParamSchema,
   restrictedAreaIdParamSchema,
   createSiteSchema,
@@ -50,6 +51,7 @@ siteRouter.get(
   maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SITE_READ),
   validate(siteIdParamSchema, "params"),
+  validate(siteDetailQuerySchema, "query"),
   siteController.findSiteById,
 );
 

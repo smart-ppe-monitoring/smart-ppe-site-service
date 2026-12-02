@@ -37,7 +37,14 @@ export class SiteController {
   findSiteById = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-      const result = await this.service.findSiteById(id, req.user);
+      const q = req.query as Record<string, unknown>;
+      const result = await this.service.findSiteById(id, req.user, {
+        includeZones: q.includeZones === true || q.includeZones === "true",
+        includeSafetyConfigs:
+          q.includeSafetyConfigs === undefined
+            ? true
+            : q.includeSafetyConfigs === true || q.includeSafetyConfigs === "true",
+      });
       res.json({
         success: true,
         data: result,
