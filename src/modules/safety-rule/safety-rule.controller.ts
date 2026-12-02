@@ -39,7 +39,10 @@ export class SafetyRuleController {
     next: NextFunction,
   ) => {
     try {
-      const data = await this.service.getSiteSafetyConfig(req.params.siteId);
+      const data = await this.service.getSiteSafetyConfig(
+        req.params.siteId,
+        req.user,
+      );
       res.json({
         success: true,
         data,
@@ -55,7 +58,7 @@ export class SafetyRuleController {
     next: NextFunction,
   ) => {
     try {
-      const actorId = (req as any).user?.id;
+      const actorId = req.user?.id;
       const data = await this.service.updateSiteSafetyConfig(
         req.params.siteId,
         req.body,
@@ -64,6 +67,7 @@ export class SafetyRuleController {
           ipAddress: req.ip,
           userAgent: req.headers["user-agent"],
         },
+        req.user,
       );
       res.json({
         success: true,
@@ -85,6 +89,7 @@ export class SafetyRuleController {
       const data = await this.service.getCameraSafetyConfig(
         req.params.cameraId,
         token,
+        req.user,
       );
       res.json({
         success: true,
@@ -101,7 +106,7 @@ export class SafetyRuleController {
     next: NextFunction,
   ) => {
     try {
-      const actorId = (req as any).user?.id;
+      const actorId = req.user?.id;
       const token = extractTokenFromRequest(req as any);
       const data = await this.service.updateCameraSafetyConfig(
         req.params.cameraId,
@@ -112,6 +117,7 @@ export class SafetyRuleController {
           userAgent: req.headers["user-agent"],
         },
         token,
+        req.user,
       );
       res.json({
         success: true,
@@ -129,12 +135,18 @@ export class SafetyRuleController {
     next: NextFunction,
   ) => {
     try {
-      const actorId = (req as any).user?.id;
+      const actorId = req.user?.id;
       const token = extractTokenFromRequest(req as any);
-      await this.service.deleteCameraSafetyConfig(req.params.cameraId, actorId, {
-        ipAddress: req.ip,
-        userAgent: req.headers["user-agent"],
-      }, token);
+      await this.service.deleteCameraSafetyConfig(
+        req.params.cameraId,
+        actorId,
+        {
+          ipAddress: req.ip,
+          userAgent: req.headers["user-agent"],
+        },
+        token,
+        req.user,
+      );
       res.json({
         success: true,
         message:
@@ -152,7 +164,11 @@ export class SafetyRuleController {
   ) => {
     try {
       const token = extractTokenFromRequest(req as any);
-      const data = await this.service.getEffectiveConfig(req.query, token);
+      const data = await this.service.getEffectiveConfig(
+        req.query,
+        token,
+        req.user,
+      );
       res.json({
         success: true,
         data,
@@ -184,7 +200,13 @@ export class SafetyRuleController {
     next: NextFunction,
   ) => {
     try {
-      this.service.clearCache(req.body?.siteId, req.body?.cameraId);
+      const token = extractTokenFromRequest(req as any);
+      await this.service.invalidateCache(
+        req.body?.siteId,
+        req.body?.cameraId,
+        req.user,
+        token,
+      );
       res.json({
         success: true,
         message: "Đã xóa bộ nhớ đệm cấu hình quy tắc an toàn thành công",

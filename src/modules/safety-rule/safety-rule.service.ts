@@ -28,6 +28,14 @@ import {
   ConfigResolutionSource,
 } from "./safety-rule.constant";
 import { AUDIT_ACTION } from "../../common/constants/audit-log.constant";
+import { ROLES } from "../../common/constants/role.constant";
+
+export interface SafetyRuleActorContext {
+  id?: string;
+  role?: string;
+  siteId?: string | null;
+  siteIds?: string[];
+}
 
 /**
  * SafetyRuleService — Tầng nghiệp vụ điều phối quy tắc an toàn PPE
@@ -54,6 +62,33 @@ export class SafetyRuleService {
     this.cameraClient = cameraClient || cameraServiceClient;
     this.reportingClient = reportingClient || reportingServiceClient;
     this.cache = cache || safetyRuleCacheService;
+  }
+
+  private assertSiteAccess(
+    siteId: string,
+    user?: SafetyRuleActorContext,
+  ): void {
+    if (!user || user.role === ROLES.ADMIN) {
+      return;
+    }
+
+    const allowedSiteIds = new Set<string>();
+    if (Array.isArray(user.siteIds)) {
+      for (const sid of user.siteIds) {
+        if (sid) allowedSiteIds.add(sid);
+      }
+    }
+    if (user.siteId) {
+      allowedSiteIds.add(user.siteId);
+    }
+
+    if (!allowedSiteIds.has(siteId)) {
+      throw new AppError(
+        "Bạn không có quyền truy cập cấu hình an toàn của công trường này",
+        403,
+        ERROR_CODE.FORBIDDEN,
+      );
+    }
   }
 
   private extractHelmetDuration(
@@ -100,7 +135,11 @@ export class SafetyRuleService {
   }
 
   // ── 2. Site Safety Config ──────────────────────────────────────────────────
-  async getSiteSafetyConfig(siteId: string): Promise<SiteSafetyConfigItemDto> {
+  async getSiteSafetyConfig(
+    siteId: string,
+    user?: SafetyRuleActorContext,
+  ): Promise<SiteSafetyConfigItemDto> {
+    this.assertSiteAccess(siteId, user);
     const site = await this.repository.findSiteById(siteId);
     if (!site) {
       throw new AppError(
@@ -156,7 +195,9 @@ export class SafetyRuleService {
     data: UpdateSiteSafetyConfigDto,
     actorId?: string,
     meta?: { ipAddress?: string; userAgent?: string },
+    user?: SafetyRuleActorContext,
   ): Promise<SiteSafetyConfigItemDto> {
+    this.assertSiteAccess(siteId, user);
     const site = await this.repository.findSiteById(siteId);
     if (!site) {
       throw new AppError(
@@ -232,11 +273,13 @@ export class SafetyRuleService {
   async getCameraSafetyConfig(
     cameraId: string,
     token?: string,
+    user?: SafetyRuleActorContext,
   ): Promise<CameraSafetyConfigItemDto> {
     const camera = await this.cameraClient.findCameraById(cameraId, token);
     if (!camera) {
       throw new AppError("Không tìm thấy camera", 404, ERROR_CODE.NOT_FOUND);
     }
+    this.assertSiteAccess(camera.siteId, user);
 
     // 1. Tìm trong DB nội bộ của Site Service (Cách 1)
     const config =
@@ -328,11 +371,13 @@ export class SafetyRuleService {
     actorId?: string,
     meta?: { ipAddress?: string; userAgent?: string },
     token?: string,
+    user?: SafetyRuleActorContext,
   ): Promise<CameraSafetyConfigItemDto> {
     const camera = await this.cameraClient.findCameraById(cameraId, token);
     if (!camera) {
       throw new AppError("Không tìm thấy camera", 404, ERROR_CODE.NOT_FOUND);
     }
+    this.assertSiteAccess(camera.siteId, user);
 
     if (data.modelVersionId) {
       const modelVersion = await this.reportingClient.findActiveModelVersion(
@@ -418,11 +463,13 @@ export class SafetyRuleService {
     actorId?: string,
     meta?: { ipAddress?: string; userAgent?: string },
     token?: string,
+    user?: SafetyRuleActorContext,
   ): Promise<void> {
     const camera = await this.cameraClient.findCameraById(cameraId, token);
     if (!camera) {
       throw new AppError("Không tìm thấy camera", 404, ERROR_CODE.NOT_FOUND);
     }
+    this.assertSiteAccess(camera.siteId, user);
 
     if (typeof this.repository.deleteCameraSafetyConfig === "function") {
       await this.repository.deleteCameraSafetyConfig(cameraId);
@@ -452,7 +499,12 @@ export class SafetyRuleService {
   async getEffectiveConfig(
     query: EffectiveSafetyConfigQueryDto,
     token?: string,
+    user?: SafetyRuleActorContext,
   ): Promise<EffectiveSafetyConfigResultDto> {
+    if (query.siteId) {
+      this.assertSiteAccess(query.siteId, user);
+    }
+
     const cached = query.cameraId
       ? this.cache.getForCamera(query.cameraId)
       : query.siteId
@@ -466,6 +518,9 @@ export class SafetyRuleService {
           400,
           ERROR_CODE.VALIDATION_ERROR,
         );
+      }
+      if (cached.siteId) {
+        this.assertSiteAccess(cached.siteId, user);
       }
       return cached;
     }
@@ -489,6 +544,9 @@ export class SafetyRuleService {
         );
       }
       siteId = camera.siteId;
+      if (siteId) {
+        this.assertSiteAccess(siteId, user);
+      }
 
       const [localSafety, hardware] = await Promise.all([
         typeof this.repository.findCameraSafetyConfig === "function"
@@ -507,6 +565,7 @@ export class SafetyRuleService {
         ERROR_CODE.VALIDATION_ERROR,
       );
     }
+    this.assertSiteAccess(siteId, user);
 
     const site = await this.repository.findSiteById(siteId);
     if (!site) {
@@ -653,6 +712,35 @@ export class SafetyRuleService {
   }
 
   // ── 5. Cache Management ───────────────────────────────────────────────────
+  async invalidateCache(
+    siteId?: string,
+    cameraId?: string,
+    user?: SafetyRuleActorContext,
+    token?: string,
+  ): Promise<void> {
+    if (!siteId && !cameraId) {
+      throw new AppError(
+        "Phải cung cấp ít nhất siteId hoặc cameraId để xóa cache",
+        400,
+        ERROR_CODE.VALIDATION_ERROR,
+      );
+    }
+
+    if (siteId) {
+      this.assertSiteAccess(siteId, user);
+    }
+
+    if (cameraId && user && user.role !== ROLES.ADMIN) {
+      const camera = await this.cameraClient.findCameraById(cameraId, token);
+      if (!camera) {
+        throw new AppError("Không tìm thấy camera", 404, ERROR_CODE.NOT_FOUND);
+      }
+      this.assertSiteAccess(camera.siteId, user);
+    }
+
+    this.clearCache(siteId, cameraId);
+  }
+
   clearCache(siteId?: string, cameraId?: string): void {
     if (cameraId) {
       this.cache.invalidateCamera(cameraId);

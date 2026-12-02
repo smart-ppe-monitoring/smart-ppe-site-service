@@ -32,6 +32,28 @@ export function setApiKeyResolver(resolver: ApiKeyResolver | null): void {
   apiKeyResolver = resolver;
 }
 
+function assertValidAccessTokenClaims(payload: any): void {
+  if (
+    payload.type === "TEMP" ||
+    !payload.purpose ||
+    payload.purpose !== JWT_PURPOSE.ACCESS
+  ) {
+    throw new AppError(
+      "Token không có quyền truy cập API nghiệp vụ",
+      401,
+      ERROR_CODE.UNAUTHORIZED,
+    );
+  }
+
+  if (payload.mustChangePassword === true) {
+    throw new AppError(
+      "Yêu cầu đổi mật khẩu trước khi tiếp tục",
+      403,
+      ERROR_CODE.FORBIDDEN,
+    );
+  }
+}
+
 export async function authMiddleware(
   req: Request,
   res: Response,
@@ -81,6 +103,7 @@ export async function authMiddleware(
           algorithms: [JWT_ALGORITHM.RS256],
         });
         if (payload && typeof payload === "object") {
+          assertValidAccessTokenClaims(payload);
           req.user = {
             id: payload.id || payload.sub,
             email: payload.email || "",
@@ -106,7 +129,10 @@ export async function authMiddleware(
           };
           return next();
         }
-      } catch {
+      } catch (err: any) {
+        if (err instanceof AppError) {
+          return next(err);
+        }
         // Fall through to Redis lookup
       }
     }
@@ -201,27 +227,11 @@ export async function authMiddleware(
       return;
     }
 
-    // SEC-02: Isolate purpose claims - reject 2FA temp tokens on business endpoints
-    if (payload.purpose && payload.purpose !== JWT_PURPOSE.ACCESS) {
-      next(
-        new AppError(
-          "Token không có quyền truy cập API nghiệp vụ",
-          401,
-          ERROR_CODE.UNAUTHORIZED,
-        ),
-      );
-      return;
-    }
-
-    // SEC-11: Enforce mustChangePassword flag - reject temporary credentials on business endpoints
-    if (payload.mustChangePassword === true) {
-      next(
-        new AppError(
-          "Yêu cầu đổi mật khẩu trước khi tiếp tục",
-          403,
-          ERROR_CODE.FORBIDDEN,
-        ),
-      );
+    // SEC-02 + SEC-11: Reject temp/non-ACCESS/omitted-purpose tokens and mustChangePassword=true
+    try {
+      assertValidAccessTokenClaims(payload);
+    } catch (claimErr) {
+      next(claimErr);
       return;
     }
 
