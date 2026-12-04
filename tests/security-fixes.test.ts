@@ -534,36 +534,63 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
   describe("SEC-04: CAMERA-SAFETY-CONFIG-PHANTOM-STATE-LOSS", () => {
     const originalFetch = global.fetch;
 
-    it("should serialize all safety override parameters into outbound HTTP body to Camera Service", async () => {
-      let capturedBody: any = null;
-      let capturedMethod: any = null;
+    it("should persist all safety override parameters in ppe_site_db without touching Camera Service config", async () => {
+      let remoteConfigWriteCalls = 0;
+      let persistedPayload: any = null;
 
-      global.fetch = async (_url: any, init: any) => {
-        capturedMethod = init?.method;
-        capturedBody = JSON.parse(init?.body || "{}");
-        return new globalThis.Response(
-          JSON.stringify({
-            data: {
-              id: "cfg-cam-101",
-              cameraId: "cam-101",
-              confidenceThreshold: capturedBody.confidenceThreshold,
-              confirmationDuration: capturedBody.confirmationDuration,
-              cooldownDuration: capturedBody.cooldownDuration,
-              enableNoHelmet: capturedBody.enableNoHelmet,
-              enableNoVest: capturedBody.enableNoVest,
-              enableRestrictedArea: capturedBody.enableRestrictedArea,
-              modelVersionId: capturedBody.modelVersionId,
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
+      global.fetch = async (url: any, init: any) => {
+        if (String(url).includes("/config") && init?.method === "PUT") {
+          remoteConfigWriteCalls++;
+        }
+        return new globalThis.Response(JSON.stringify({ data: null }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      };
+
+      const repo: any = {
+        upsertCameraSafetyConfig: async (cameraId: string, data: any, actorId?: string) => {
+          persistedPayload = { cameraId, data, actorId };
+          return {
+            id: "cfg-cam-101",
+            cameraId,
+            confidenceThreshold: data.confidenceThreshold ?? null,
+            helmetConfirmationDuration: data.helmetConfirmationDuration ?? data.confirmationDuration ?? null,
+            vestConfirmationDuration: data.vestConfirmationDuration ?? null,
+            cooldownDuration: data.cooldownDuration ?? null,
+            enableNoHelmet: data.enableNoHelmet ?? null,
+            enableNoVest: data.enableNoVest ?? null,
+            enableRestrictedArea: data.enableRestrictedArea ?? null,
+            modelVersionId: data.modelVersionId ?? null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          };
+        },
+        recordAuditLog: async () => {},
+      };
+      const cameraClient: any = {
+        findCameraById: async () => ({
+          id: "cam-101",
+          siteId: "site-101",
+          name: "Cam 101",
+          code: "CAM-101",
+        }),
+      };
+      const reportingClient: any = {
+        findActiveModelVersion: async (id: string) => ({ id }),
       };
 
       try {
-        const client = new CameraServiceClient("http://camera-service:8892");
+        const service = new SafetyRuleService(
+          repo,
+          cameraClient,
+          reportingClient,
+          new SafetyRuleCacheService(),
+        );
         const overrideDto = {
           confidenceThreshold: 0.85,
           confirmationDuration: 10,
+          vestConfirmationDuration: 12,
           cooldownDuration: 60,
           enableNoHelmet: true,
           enableNoVest: false,
@@ -571,23 +598,30 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
           modelVersionId: "model-v7-latest",
         };
 
-        const result = await client.upsertCameraSafetyConfig("cam-101", overrideDto, "token-xyz");
+        const result = await service.updateCameraSafetyConfig(
+          "cam-101",
+          overrideDto,
+          "admin-101",
+          undefined,
+          "token-xyz",
+        );
 
-        assert.equal(capturedMethod, "PUT");
-        assert.ok(capturedBody);
-        assert.equal(capturedBody.processingEnabled, true);
-        assert.equal(capturedBody.confidenceThreshold, 0.85);
-        assert.equal(capturedBody.confirmationDuration, 10);
-        assert.equal(capturedBody.cooldownDuration, 60);
-        assert.equal(capturedBody.enableNoHelmet, true);
-        assert.equal(capturedBody.enableNoVest, false);
-        assert.equal(capturedBody.enableRestrictedArea, true);
-        assert.equal(capturedBody.modelVersionId, "model-v7-latest");
+        assert.equal(remoteConfigWriteCalls, 0);
+        assert.ok(persistedPayload);
+        assert.equal(persistedPayload.data.confidenceThreshold, 0.85);
+        assert.equal(persistedPayload.data.confirmationDuration, 10);
+        assert.equal(persistedPayload.data.vestConfirmationDuration, 12);
+        assert.equal(persistedPayload.data.cooldownDuration, 60);
+        assert.equal(persistedPayload.data.enableNoHelmet, true);
+        assert.equal(persistedPayload.data.enableNoVest, false);
+        assert.equal(persistedPayload.data.enableRestrictedArea, true);
+        assert.equal(persistedPayload.data.modelVersionId, "model-v7-latest");
 
-        assert.ok(result);
         assert.equal(result.id, "cfg-cam-101");
         assert.equal(result.cameraId, "cam-101");
         assert.equal(result.confidenceThreshold, 0.85);
+        assert.equal(result.helmetConfirmationDuration, 10);
+        assert.equal(result.vestConfirmationDuration, 12);
         assert.equal(result.enableNoVest, false);
       } finally {
         global.fetch = originalFetch;
@@ -604,9 +638,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
 
       try {
         const client = new CameraServiceClient("http://camera-service:8892");
-        const result = await client.upsertCameraSafetyConfig("cam-err", {
-          confidenceThreshold: 0.9,
-        });
+        const result = await client.findCameraById("cam-err", "token-xyz");
         assert.equal(result, null);
       } finally {
         global.fetch = originalFetch;

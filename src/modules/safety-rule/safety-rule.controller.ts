@@ -68,6 +68,7 @@ export class SafetyRuleController {
           userAgent: req.headers["user-agent"],
         },
         req.user,
+        extractTokenFromRequest(req as any),
       );
       res.json({
         success: true,

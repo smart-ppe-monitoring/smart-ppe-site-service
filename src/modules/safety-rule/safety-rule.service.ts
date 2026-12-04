@@ -29,6 +29,7 @@ import {
 } from "./safety-rule.constant";
 import { AUDIT_ACTION } from "../../common/constants/audit-log.constant";
 import { ROLES } from "../../common/constants/role.constant";
+import { assertSiteActive } from "../site/site-status.guard";
 
 export interface SafetyRuleActorContext {
   id?: string;
@@ -196,6 +197,7 @@ export class SafetyRuleService {
     actorId?: string,
     meta?: { ipAddress?: string; userAgent?: string },
     user?: SafetyRuleActorContext,
+    token?: string,
   ): Promise<SiteSafetyConfigItemDto> {
     this.assertSiteAccess(siteId, user);
     const site = await this.repository.findSiteById(siteId);
@@ -206,10 +208,12 @@ export class SafetyRuleService {
         ERROR_CODE.NOT_FOUND,
       );
     }
+    assertSiteActive(site);
 
     if (data.modelVersionId) {
       const modelVersion = await this.reportingClient.findActiveModelVersion(
         data.modelVersionId,
+        token,
       );
       if (!modelVersion) {
         throw new AppError(
@@ -393,20 +397,11 @@ export class SafetyRuleService {
       }
     }
 
-    let updated: any = null;
-    if (typeof this.repository.upsertCameraSafetyConfig === "function") {
-      updated = await this.repository.upsertCameraSafetyConfig(
-        cameraId,
-        data,
-        actorId,
-      );
-    } else {
-      updated = await this.cameraClient.upsertCameraSafetyConfig(
-        cameraId,
-        data,
-        token,
-      );
-    }
+    const updated = await this.repository.upsertCameraSafetyConfig(
+      cameraId,
+      data,
+      actorId,
+    );
 
     if (!updated) {
       throw new AppError(
@@ -471,13 +466,10 @@ export class SafetyRuleService {
     }
     this.assertSiteAccess(camera.siteId, user);
 
+    // Chỉ xóa override an toàn trong ppe_site_db. KHÔNG gọi DELETE /cameras/:id/config
+    // vì CameraConfig bên camera-service chứa ROI/FPS/resolution, không chứa safety rule.
     if (typeof this.repository.deleteCameraSafetyConfig === "function") {
       await this.repository.deleteCameraSafetyConfig(cameraId);
-    }
-    try {
-      await this.cameraClient.clearCameraSafetyConfig(cameraId, token);
-    } catch {
-      // Ignored
     }
     this.cache.invalidateCamera(cameraId);
 

@@ -26,8 +26,16 @@ import {
 } from "../../common/constants/site.constant";
 import { AppError } from "../../common/errors/app-error";
 import { ERROR_CODE } from "../../common/errors/error-code";
+import {
+  CAMERA_SYNC_EVENT,
+  CAMERA_SYNC_STATUS,
+  CameraSyncEventType,
+  CameraSyncOutboxRow,
+  CameraSyncOutboxStore,
+  INITIAL_CAMERA_SYNC_GRACE_MS,
+} from "./camera-sync.outbox";
 
-export class SiteRepository {
+export class SiteRepository implements CameraSyncOutboxStore {
   private readonly db: SitePrismaClient;
 
   constructor(dbClient?: SitePrismaClient) {
@@ -312,10 +320,37 @@ export class SiteRepository {
     }
   }
 
-  async deleteSite(id: string) {
-    return (this.db as any).site.delete({
-      where: { id },
-    });
+  /**
+   * Xóa bản ghi kèm ghi sự kiện camera_sync_outbox trong cùng transaction (Issue #4 Item 4).
+   */
+  private async deleteWithCameraSync(
+    deleteOp: unknown,
+    eventType: CameraSyncEventType,
+    aggregateId: string,
+    payload?: Record<string, unknown>,
+  ) {
+    if (!payload) return deleteOp;
+    const [deleted] = await (this.db as any).$transaction([
+      deleteOp,
+      (this.db as any).cameraSyncOutbox.create({
+        data: {
+          eventType,
+          aggregateId,
+          payload,
+          nextAttemptAt: new Date(Date.now() + INITIAL_CAMERA_SYNC_GRACE_MS),
+        },
+      }),
+    ]);
+    return deleted;
+  }
+
+  async deleteSite(id: string, cameraSyncPayload?: Record<string, unknown>) {
+    return this.deleteWithCameraSync(
+      (this.db as any).site.delete({ where: { id } }),
+      CAMERA_SYNC_EVENT.SITE_DELETED,
+      id,
+      cameraSyncPayload,
+    );
   }
 
   async archiveSite(id: string) {
@@ -359,7 +394,7 @@ export class SiteRepository {
       where: { id },
       include: {
         site: {
-          select: { id: true, name: true, code: true },
+          select: { id: true, name: true, code: true, status: true },
         },
         restrictedAreas: true,
       },
@@ -454,9 +489,38 @@ export class SiteRepository {
     }
   }
 
-  async deleteZone(id: string) {
-    return (this.db as any).zone.delete({
-      where: { id },
+  async deleteZone(id: string, cameraSyncPayload?: Record<string, unknown>) {
+    return this.deleteWithCameraSync(
+      (this.db as any).zone.delete({ where: { id } }),
+      CAMERA_SYNC_EVENT.ZONE_DELETED,
+      id,
+      cameraSyncPayload,
+    );
+  }
+
+  // ── Camera Sync Outbox ─────────────────────────────────────────────────────
+  async markCameraSyncDelivered(eventType: CameraSyncEventType, aggregateId: string) {
+    return (this.db as any).cameraSyncOutbox.updateMany({
+      where: { eventType, aggregateId, status: CAMERA_SYNC_STATUS.PENDING },
+      data: { status: CAMERA_SYNC_STATUS.DELIVERED, lastError: null },
+    });
+  }
+
+  async findDueCameraSyncEvents(limit: number, now: Date): Promise<CameraSyncOutboxRow[]> {
+    return (this.db as any).cameraSyncOutbox.findMany({
+      where: { status: CAMERA_SYNC_STATUS.PENDING, nextAttemptAt: { lte: now } },
+      orderBy: { createdAt: "asc" },
+      take: limit,
+    });
+  }
+
+  async updateCameraSyncEvent(
+    id: string,
+    data: { status: string; attempts?: number; nextAttemptAt?: Date; lastError?: string | null },
+  ) {
+    return (this.db as any).cameraSyncOutbox.updateMany({
+      where: { id, status: CAMERA_SYNC_STATUS.PENDING },
+      data,
     });
   }
 
@@ -544,7 +608,7 @@ export class SiteRepository {
       where: { id },
       include: {
         site: {
-          select: { id: true, name: true, code: true },
+          select: { id: true, name: true, code: true, status: true },
         },
         zone: {
           select: { id: true, name: true, code: true },

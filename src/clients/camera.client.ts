@@ -1,6 +1,5 @@
 import { envConfig } from "../config/env.config";
 import { GATEWAY_HEADERS } from "../common/constants/gateway.constant";
-import { UpdateCameraSafetyConfigDto } from "../modules/safety-rule/safety-rule.dto";
 
 export interface RemoteCameraItem {
   id: string;
@@ -152,116 +151,6 @@ export class CameraServiceClient {
       `/api/v1/cameras/${cameraId}/config`,
       { token },
     );
-  }
-
-  /**
-   * Cập nhật / tạo mới cấu hình an toàn cho Camera
-   */
-  async upsertCameraSafetyConfig(
-    cameraId: string,
-    data: UpdateCameraSafetyConfigDto,
-    token?: string,
-  ): Promise<RemoteCameraConfig | null> {
-    const helmetConfirm =
-      data.helmetConfirmationDuration !== undefined
-        ? data.helmetConfirmationDuration
-        : data.confirmationDuration;
-
-    // SEC-04: Transmit all caller DTO fields in outbound body to Camera Service instead of omitting them
-    const res = await this.request<any>(`/api/v1/cameras/${cameraId}/config`, {
-      method: "PUT",
-      body: JSON.stringify({
-        processingEnabled: true,
-        confidenceThreshold: data.confidenceThreshold,
-        helmetConfirmationDuration: helmetConfirm,
-        confirmationDuration: helmetConfirm,
-        vestConfirmationDuration: data.vestConfirmationDuration,
-        cooldownDuration: data.cooldownDuration,
-        enableNoHelmet: data.enableNoHelmet,
-        enableNoVest: data.enableNoVest,
-        enableRestrictedArea: data.enableRestrictedArea,
-        modelVersionId: data.modelVersionId,
-      }),
-      token,
-    });
-    if (!res) return null;
-
-    const resolvedHelmet =
-      res.helmetConfirmationDuration !== undefined
-        ? res.helmetConfirmationDuration
-        : res.confirmationDuration !== undefined
-          ? res.confirmationDuration
-          : helmetConfirm !== undefined
-            ? helmetConfirm
-            : null;
-
-    return {
-      id: res.id || `cfg-${cameraId}`,
-      cameraId: res.cameraId || cameraId,
-      confidenceThreshold:
-        res.confidenceThreshold !== undefined
-          ? res.confidenceThreshold
-          : data.confidenceThreshold !== undefined
-            ? data.confidenceThreshold
-            : null,
-      helmetConfirmationDuration: resolvedHelmet,
-      confirmationDuration: resolvedHelmet,
-      vestConfirmationDuration:
-        res.vestConfirmationDuration !== undefined
-          ? res.vestConfirmationDuration
-          : data.vestConfirmationDuration !== undefined
-            ? data.vestConfirmationDuration
-            : null,
-      cooldownDuration:
-        res.cooldownDuration !== undefined
-          ? res.cooldownDuration
-          : data.cooldownDuration !== undefined
-            ? data.cooldownDuration
-            : null,
-      enableNoHelmet:
-        res.enableNoHelmet !== undefined
-          ? res.enableNoHelmet
-          : data.enableNoHelmet !== undefined
-            ? data.enableNoHelmet
-            : null,
-      enableNoVest:
-        res.enableNoVest !== undefined
-          ? res.enableNoVest
-          : data.enableNoVest !== undefined
-            ? data.enableNoVest
-            : null,
-      enableRestrictedArea:
-        res.enableRestrictedArea !== undefined
-          ? res.enableRestrictedArea
-          : data.enableRestrictedArea !== undefined
-            ? data.enableRestrictedArea
-            : null,
-      modelVersionId:
-        res.modelVersionId !== undefined
-          ? res.modelVersionId
-          : data.modelVersionId !== undefined
-            ? data.modelVersionId
-            : null,
-      createdAt: res.createdAt || new Date().toISOString(),
-      updatedAt: res.updatedAt || new Date().toISOString(),
-    };
-  }
-
-  /**
-   * Xóa ghi đè cấu hình Camera (trả về thừa kế từ Site)
-   */
-  async clearCameraSafetyConfig(
-    cameraId: string,
-    token?: string,
-  ): Promise<boolean> {
-    const result = await this.request<unknown>(
-      `/api/v1/cameras/${cameraId}/config`,
-      {
-        method: "DELETE",
-        token,
-      },
-    );
-    return result !== null;
   }
 
   private async postInternalEventWithRetry(

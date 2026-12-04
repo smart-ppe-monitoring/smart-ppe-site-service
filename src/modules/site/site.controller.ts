@@ -12,6 +12,7 @@ import {
   UpdateRestrictedAreaDto,
   RestrictedAreaQueryDto,
 } from "./site.dto";
+import { extractTokenFromRequest } from "../../middlewares/auth.middleware";
 
 export class SiteController {
   private readonly service: SiteService;
@@ -129,7 +130,13 @@ export class SiteController {
       const { id } = req.params;
       const body = req.body as UpdateSiteSafetyConfigDto;
       const updatedBy = req.user?.id;
-      const result = await this.service.updateSafetyConfig(id, body, updatedBy, req.user);
+      const result = await this.service.updateSafetyConfig(
+        id,
+        body,
+        updatedBy,
+        req.user,
+        extractTokenFromRequest(req),
+      );
       res.json({
         success: true,
         data: result,

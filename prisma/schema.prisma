@@ -104,3 +104,20 @@ model RestrictedArea {
   @@index([siteId, status])
   @@map("restricted_areas")
 }
+
+model CameraSyncOutbox {
+  id            String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  eventType     String   @map("event_type") @db.VarChar(50)
+  aggregateId   String   @map("aggregate_id") @db.Uuid
+  payload       Json
+  status        String   @default("PENDING") @db.VarChar(20)
+  attempts      Int      @default(0)
+  lastError     String?  @map("last_error") @db.Text
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([status, nextAttemptAt])
+  @@index([eventType, aggregateId])
+  @@map("camera_sync_outbox")
+}

@@ -10,7 +10,6 @@ import { updateSiteSafetyConfigSchema as updateSiteRouteSafetyConfigSchema } fro
 import { SafetyRuleService } from "../src/modules/safety-rule/safety-rule.service";
 import { SafetyRuleCacheService } from "../src/modules/safety-rule/safety-rule-cache.service";
 import { CONFIG_RESOLUTION_SOURCE } from "../src/modules/safety-rule/safety-rule.constant";
-import { CameraServiceClient } from "../src/clients/camera.client";
 
 describe("Camera Safety Config & Contact Officers Suite", () => {
   // ── 1. Contact Officers Schema Validation ──────────────────────────────────
@@ -663,43 +662,6 @@ describe("Camera Safety Config & Contact Officers Suite", () => {
       assert.equal(bothEffective.helmetConfirmationDuration, 2.0);
       assert.equal(bothEffective.confirmationDuration, 2.0);
       assert.equal(bothEffective.vestConfirmationDuration, 4.0);
-    });
-
-    it("CameraServiceClient.upsertCameraSafetyConfig should forward and return helmetConfirmationDuration, vestConfirmationDuration, and alias", async () => {
-      const originalFetch = global.fetch;
-      let capturedBody: any = null;
-
-      global.fetch = (async (_url: any, init?: any) => {
-        capturedBody = JSON.parse(init?.body || "{}");
-        return new Response(
-          JSON.stringify({
-            data: {
-              id: "cfg-cam-1",
-              cameraId: "cam-1",
-              helmetConfirmationDuration: capturedBody.helmetConfirmationDuration,
-              confirmationDuration: capturedBody.confirmationDuration,
-              vestConfirmationDuration: capturedBody.vestConfirmationDuration,
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }) as typeof fetch;
-
-      try {
-        const client = new CameraServiceClient("http://camera-service:8892");
-        const result = await client.upsertCameraSafetyConfig("cam-1", {
-          helmetConfirmationDuration: 2.0,
-          vestConfirmationDuration: 4.0,
-        });
-        assert.equal(capturedBody.helmetConfirmationDuration, 2.0);
-        assert.equal(capturedBody.confirmationDuration, 2.0);
-        assert.equal(capturedBody.vestConfirmationDuration, 4.0);
-        assert.equal(result?.helmetConfirmationDuration, 2.0);
-        assert.equal(result?.confirmationDuration, 2.0);
-        assert.equal(result?.vestConfirmationDuration, 4.0);
-      } finally {
-        global.fetch = originalFetch;
-      }
     });
   });
 });

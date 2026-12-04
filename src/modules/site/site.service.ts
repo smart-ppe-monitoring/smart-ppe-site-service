@@ -28,6 +28,12 @@ import {
   CameraServiceClient,
   cameraServiceClient,
 } from "../../clients/camera.client";
+import {
+  ReportingServiceClient,
+  reportingServiceClient,
+} from "../../clients/reporting.client";
+import { assertSiteActive } from "./site-status.guard";
+import { CAMERA_SYNC_EVENT } from "./camera-sync.outbox";
 
 export interface UserContext {
   id?: string;
@@ -91,6 +97,10 @@ export class SiteService {
     CameraServiceClient,
     "notifySiteDeleted" | "notifyZoneDeleted"
   >;
+  private readonly reportingClient: Pick<
+    ReportingServiceClient,
+    "findActiveModelVersion"
+  >;
 
   constructor(
     repository?: SiteRepository,
@@ -100,11 +110,13 @@ export class SiteService {
       CameraServiceClient,
       "notifySiteDeleted" | "notifyZoneDeleted"
     >,
+    reportingClient?: Pick<ReportingServiceClient, "findActiveModelVersion">,
   ) {
     this.repository = repository || siteRepository;
     this.audit = audit !== undefined ? audit : defaultSiteAuditLogger;
     this.cache = cache || safetyRuleCacheService;
     this.cameraClient = cameraClient || cameraServiceClient;
+    this.reportingClient = reportingClient || reportingServiceClient;
   }
 
   /**
@@ -147,16 +159,32 @@ export class SiteService {
   /**
    * SEC-14: Asserts that the site is active and not archived, completed, or inactive.
    */
-  private assertSiteActive(site: { status?: string }): void {
-    if (
-      site.status === SITE_STATUS.ARCHIVED ||
-      site.status === SITE_STATUS.COMPLETED ||
-      site.status === SITE_STATUS.INACTIVE
-    ) {
-      throw new AppError(
-        `Không thể thao tác trên công trường đã ${site.status.toLowerCase()}`,
-        400,
-        ERROR_CODE.INVALID_STATE,
+  private assertSiteActive(site: { status?: string | null }): void {
+    assertSiteActive(site);
+  }
+
+  /**
+   * Gửi cascade sang camera-service ngay sau khi xóa; nếu thành công thì đánh dấu outbox DELIVERED,
+   * nếu thất bại bản ghi outbox vẫn PENDING để CameraSyncOutboxRelay gửi lại.
+   */
+  private async dispatchCameraSync(
+    eventType: (typeof CAMERA_SYNC_EVENT)[keyof typeof CAMERA_SYNC_EVENT],
+    aggregateId: string,
+    send: () => Promise<{ notified: boolean }>,
+  ): Promise<void> {
+    try {
+      const res = await send();
+      if (res?.notified) {
+        await this.repository.markCameraSyncDelivered?.(eventType, aggregateId);
+        return;
+      }
+      console.warn(
+        `[SiteService] camera-service chưa xác nhận ${eventType} ${aggregateId}; outbox sẽ gửi lại.`,
+      );
+    } catch (err: unknown) {
+      console.warn(
+        `[SiteService] Failed to notify camera-service for ${eventType} ${aggregateId}:`,
+        (err as Error)?.message || err,
       );
     }
   }
@@ -304,21 +332,17 @@ export class SiteService {
       return this.archiveSite(id, user);
     }
 
-    const deleted = await this.repository.deleteSite(id);
+    const cameraSyncPayload = {
+      siteId: id,
+      deletedAt: new Date().toISOString(),
+      reason: "SITE_FORCE_DELETED",
+    };
+    const deleted = await this.repository.deleteSite(id, cameraSyncPayload);
     this.cache?.invalidateSite?.(id);
 
-    await this.cameraClient
-      .notifySiteDeleted({
-        siteId: id,
-        deletedAt: new Date().toISOString(),
-        reason: "SITE_FORCE_DELETED",
-      })
-      .catch((err: unknown) => {
-        console.warn(
-          `[SiteService] Failed to notify camera-service for deleted site ${id}:`,
-          (err as Error)?.message || err,
-        );
-      });
+    await this.dispatchCameraSync(CAMERA_SYNC_EVENT.SITE_DELETED, id, () =>
+      this.cameraClient.notifySiteDeleted(cameraSyncPayload),
+    );
 
     // Ghi AuditLog xóa công trường
     await this.audit?.recordLog({
@@ -420,6 +444,7 @@ export class SiteService {
 
   async updateZone(id: string, data: UpdateZoneDto, user?: UserContext) {
     const zone = await this.findZoneById(id, user);
+    this.assertSiteActive(zone.site ?? {});
 
     if (data.code) {
       const existing = await this.repository.findZoneByCode(
@@ -442,6 +467,7 @@ export class SiteService {
 
   async deleteZone(id: string, force = false, user?: UserContext) {
     const zone = await this.findZoneById(id, user);
+    this.assertSiteActive(zone.site ?? {});
 
     const count =
       Array.isArray(zone.restrictedAreas)
@@ -456,21 +482,17 @@ export class SiteService {
       );
     }
 
-    const deleted = await this.repository.deleteZone(id);
+    const cameraSyncPayload = {
+      zoneId: id,
+      siteId: zone.siteId,
+      deletedAt: new Date().toISOString(),
+    };
+    const deleted = await this.repository.deleteZone(id, cameraSyncPayload);
     this.cache?.invalidateSite?.(zone.siteId);
 
-    await this.cameraClient
-      .notifyZoneDeleted({
-        zoneId: id,
-        siteId: zone.siteId,
-        deletedAt: new Date().toISOString(),
-      })
-      .catch((err: unknown) => {
-        console.warn(
-          `[SiteService] Failed to notify camera-service for deleted zone ${id}:`,
-          (err as Error)?.message || err,
-        );
-      });
+    await this.dispatchCameraSync(CAMERA_SYNC_EVENT.ZONE_DELETED, id, () =>
+      this.cameraClient.notifyZoneDeleted(cameraSyncPayload),
+    );
 
     return deleted;
   }
@@ -505,12 +527,41 @@ export class SiteService {
     data: UpdateSiteSafetyConfigDto,
     updatedBy?: string,
     user?: UserContext,
+    token?: string,
   ) {
     this.assertSiteAccess(siteId, user);
     const site = await this.findSiteById(siteId, user);
     this.assertSiteActive(site);
+
+    if (data.modelVersionId) {
+      const modelVersion = await this.reportingClient.findActiveModelVersion(
+        data.modelVersionId,
+        token,
+      );
+      if (!modelVersion) {
+        throw new AppError(
+          "Không tìm thấy phiên bản mô hình AI được chỉ định",
+          404,
+          ERROR_CODE.NOT_FOUND,
+        );
+      }
+    }
+
     const result = await this.repository.upsertSafetyConfig(siteId, data, updatedBy);
     this.cache.invalidateSite(siteId);
+
+    await this.audit?.recordLog({
+      actorId: updatedBy,
+      action: AUDIT_ACTION.UPDATE_PPE_SAFETY_CONFIG,
+      targetType: AUDIT_TARGET_TYPE.PPE_SAFETY_CONFIG,
+      targetId: siteId,
+      details: {
+        siteName: site.name,
+        siteCode: site.code,
+        changes: data,
+      },
+    });
+
     return result;
   }
 
@@ -595,6 +646,7 @@ export class SiteService {
 
   async updateRestrictedArea(id: string, data: UpdateRestrictedAreaDto, user?: UserContext) {
     const area = await this.findRestrictedAreaById(id, user);
+    this.assertSiteActive(area.site ?? {});
 
     if (data.zoneId) {
       const zone = await this.repository.findZoneById(data.zoneId);
@@ -614,6 +666,7 @@ export class SiteService {
 
   async deleteRestrictedArea(id: string, user?: UserContext) {
     const area = await this.findRestrictedAreaById(id, user);
+    this.assertSiteActive(area.site ?? {});
     const deleted = await this.repository.deleteRestrictedArea(id);
     this.cache?.invalidateSite?.(area.siteId);
     return deleted;

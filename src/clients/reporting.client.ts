@@ -19,10 +19,10 @@ export class ReportingServiceClient {
     this.timeoutMs = timeoutMs;
   }
 
-  private async request<T>(
+  private async requestWithStatus<T>(
     endpoint: string,
     options: RequestInit & { token?: string } = {},
-  ): Promise<T | null> {
+  ): Promise<{ data: T | null; status: number }> {
     const url = `${this.baseUrl}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -57,20 +57,34 @@ export class ReportingServiceClient {
       });
 
       if (!res.ok) {
-        if (res.status === 404) return null;
-        console.warn(`[ReportingClient] Request to ${url} failed with status ${res.status}`);
-        return null;
+        if (res.status !== 404) {
+          console.warn(
+            `[ReportingClient] Request to ${url} failed with status ${res.status}`,
+          );
+        }
+        return { data: null, status: res.status };
       }
 
       const body = (await res.json()) as any;
-      return (body?.data ?? body) as T;
+      return { data: (body?.data ?? body) as T, status: res.status };
     } catch (err: unknown) {
       const errorMsg = (err as Error)?.message || String(err);
-      console.warn(`[ReportingClient] Failed to communicate with Reporting Service (${url}):`, errorMsg);
-      return null;
+      console.warn(
+        `[ReportingClient] Failed to communicate with Reporting Service (${url}):`,
+        errorMsg,
+      );
+      return { data: null, status: 0 };
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit & { token?: string } = {},
+  ): Promise<T | null> {
+    const res = await this.requestWithStatus<T>(endpoint, options);
+    return res.data;
   }
 
   /**
@@ -80,17 +94,36 @@ export class ReportingServiceClient {
     modelVersionId?: string | null,
     token?: string,
   ): Promise<ResolvedAiModelVersionDto | null> {
-    const endpoint = token
-      ? modelVersionId
-        ? `/api/v1/ai-models/versions/${modelVersionId}`
-        : `/api/v1/ai-models/active-version`
-      : modelVersionId
-        ? `/api/v1/ai-models/internal/versions/${modelVersionId}`
-        : `/api/v1/ai-models/internal/active-version`;
+    const encodedVersionId = modelVersionId
+      ? encodeURIComponent(modelVersionId)
+      : null;
+    const internalEndpoint = encodedVersionId
+      ? `/api/v1/ai-models/internal/versions/${encodedVersionId}`
+      : `/api/v1/ai-models/internal/active-version`;
 
-    const result = await this.request<ResolvedAiModelVersionDto>(endpoint, {
-      token,
-    });
+    let result: ResolvedAiModelVersionDto | null = null;
+    if (token) {
+      const userEndpoint = encodedVersionId
+        ? `/api/v1/ai-models/versions/${encodedVersionId}`
+        : `/api/v1/ai-models/active-version`;
+      const primary = await this.requestWithStatus<ResolvedAiModelVersionDto>(
+        userEndpoint,
+        { token },
+      );
+      result = primary.data;
+
+      // Custom role có PPE_SAFETY_CONFIG_MANAGE/READ nhưng thiếu PPE_MODEL_READ bên reporting-service
+      if (!result && primary.status === 403 && envConfig.internalService.token) {
+        const fallback =
+          await this.requestWithStatus<ResolvedAiModelVersionDto>(
+            internalEndpoint,
+          );
+        result = fallback.data;
+      }
+    } else {
+      result = await this.request<ResolvedAiModelVersionDto>(internalEndpoint);
+    }
+
     if (result) return result;
 
     // Nếu tìm kiếm theo modelVersionId cụ thể mà không thấy -> trả về null để báo lỗi không tồn tại
