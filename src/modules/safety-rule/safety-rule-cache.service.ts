@@ -92,7 +92,8 @@ export class SafetyRuleCacheService {
     }
 
     // 2. Fallback: Exact anchored regex match (:camera:${cameraId}$) để chống collision
-    const cameraPattern = new RegExp(`:camera:${cameraId}$`);
+    const escapedCameraId = cameraId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const cameraPattern = new RegExp(`:camera:${escapedCameraId}$`);
     for (const key of this.cache.keys()) {
       if (cameraPattern.test(key)) {
         this.cameraIndex.set(cameraId, key);
@@ -116,7 +117,8 @@ export class SafetyRuleCacheService {
     }
 
     // 2. Quét dọn các key khớp exact pattern :camera:${cameraId}$
-    const cameraPattern = new RegExp(`:camera:${cameraId}$`);
+    const escapedCameraId = cameraId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const cameraPattern = new RegExp(`:camera:${escapedCameraId}$`);
     for (const key of this.cache.keys()) {
       if (cameraPattern.test(key)) {
         this.cache.delete(key);
@@ -231,7 +233,11 @@ export class SafetyRuleCacheService {
 
   public broadcastInvalidation(message: CacheInvalidationMessage): void {
     try {
-      const pub = this.publisherClient ?? getSharedRateLimitRedisClient();
+      const resolvedPublisher =
+        typeof this.publisherClient === "function"
+          ? this.publisherClient()
+          : this.publisherClient;
+      const pub = resolvedPublisher ?? getSharedRateLimitRedisClient();
       if (pub && typeof pub.publish === "function") {
         void pub
           .publish(SAFETY_RULE_CACHE_PUBSUB_CHANNEL, JSON.stringify(message))

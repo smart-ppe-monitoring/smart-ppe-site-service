@@ -354,10 +354,20 @@ export class SiteRepository implements CameraSyncOutboxStore {
   }
 
   async archiveSite(id: string) {
-    return (this.db as any).site.update({
+    const archived = await (this.db as any).site.update({
       where: { id },
       data: { status: SITE_STATUS.ARCHIVED },
+      include: {
+        safetyConfigs: true,
+        _count: {
+          select: {
+            zones: true,
+            restrictedAreas: true,
+          },
+        },
+      },
     });
+    return this.formatSiteRecord(archived);
   }
 
   // ── Zone Operations ────────────────────────────────────────────────────────
@@ -490,12 +500,47 @@ export class SiteRepository implements CameraSyncOutboxStore {
   }
 
   async deleteZone(id: string, cameraSyncPayload?: Record<string, unknown>) {
-    return this.deleteWithCameraSync(
-      (this.db as any).zone.delete({ where: { id } }),
-      CAMERA_SYNC_EVENT.ZONE_DELETED,
-      id,
-      cameraSyncPayload,
+    const hasRestrictedAreaModel =
+      typeof (this.db as any).restrictedArea?.deleteMany === "function";
+    if (!cameraSyncPayload) {
+      if (hasRestrictedAreaModel && typeof (this.db as any).$transaction === "function") {
+        const [, deleted] = await (this.db as any).$transaction([
+          (this.db as any).restrictedArea.deleteMany({ where: { zoneId: id } }),
+          (this.db as any).zone.delete({ where: { id } }),
+        ]);
+        return deleted;
+      }
+      return (this.db as any).zone.delete({ where: { id } });
+    }
+
+    const txOps: unknown[] = [];
+    if (hasRestrictedAreaModel) {
+      txOps.push((this.db as any).restrictedArea.deleteMany({ where: { zoneId: id } }));
+    }
+    const zoneDeleteIdx = txOps.length;
+    txOps.push((this.db as any).zone.delete({ where: { id } }));
+    txOps.push(
+      (this.db as any).cameraSyncOutbox.create({
+        data: {
+          eventType: CAMERA_SYNC_EVENT.ZONE_DELETED,
+          aggregateId: id,
+          payload: cameraSyncPayload,
+          nextAttemptAt: new Date(Date.now() + INITIAL_CAMERA_SYNC_GRACE_MS),
+        },
+      }),
     );
+    const results = await (this.db as any).$transaction(txOps);
+    return results[zoneDeleteIdx];
+  }
+
+  async deleteCameraSafetyConfigsByCameraIds(cameraIds: string[]): Promise<number> {
+    if (!Array.isArray(cameraIds) || cameraIds.length === 0) return 0;
+    const fn = (this.db as any).cameraSafetyConfig?.deleteMany;
+    if (typeof fn !== "function") return 0;
+    const res = await fn.call((this.db as any).cameraSafetyConfig, {
+      where: { cameraId: { in: cameraIds } },
+    });
+    return Number(res?.count ?? 0);
   }
 
   // ── Camera Sync Outbox ─────────────────────────────────────────────────────

@@ -20,8 +20,8 @@ const DEFAULT_EXEMPT_PATHS: (string | RegExp)[] = [
 
 /**
  * SEC-30: Maintenance Guard Middleware
- * Chặn các yêu cầu truy cập khi hệ thống đang ở trạng thái bảo trì (HTTP 503 SERVICE_UNAVAILABLE)
- * Miễn trừ cho các endpoint giám sát sức khỏe và người dùng có vai trò ADMIN hoặc quyền MAINTENANCE_BYPASS.
+ * Chặn các yêu cầu truy cập khi hệ thống đang ở trạng thái bảo trì (HTTP 503 SYSTEM_MAINTENANCE)
+ * Miễn trừ cho các endpoint giám sát sức khỏe và người dùng có vai trò ADMIN (không qua API Key) hoặc quyền MAINTENANCE_BYPASS.
  */
 export function maintenanceGuard(options?: MaintenanceGuardOptions) {
   const exemptPaths = options?.exemptPaths ?? DEFAULT_EXEMPT_PATHS;
@@ -80,14 +80,21 @@ export function maintenanceGuard(options?: MaintenanceGuardOptions) {
         return next();
       }
 
-      // Kiểm tra quyền Admin / Maintenance Bypass
-      const isAdmin =
-        req.user?.role === ROLES.ADMIN ||
-        req.user?.role === "ADMIN" ||
-        req.user?.permissions?.includes("MAINTENANCE_BYPASS") ||
-        req.user?.permissions?.includes("MAINTENANCE_MANAGE");
+      // Kiểm tra quyền Admin (chỉ áp dụng cho User JWT trực tiếp, không bypass qua API Key) / Maintenance Bypass
+      const hasPermissionBypass = (perm: string): boolean =>
+        Boolean(req.user?.permissions?.includes(perm)) &&
+        (!req.apiKey || Boolean(req.apiKey.permissions?.includes(perm)));
 
-      if (isAdmin) {
+      const isAdminBypass =
+        !req.apiKey &&
+        (req.user?.role === ROLES.ADMIN || req.user?.role === "ADMIN");
+
+      const isAllowed =
+        isAdminBypass ||
+        hasPermissionBypass("MAINTENANCE_BYPASS") ||
+        hasPermissionBypass("MAINTENANCE_MANAGE");
+
+      if (isAllowed) {
         return next();
       }
 
@@ -95,7 +102,7 @@ export function maintenanceGuard(options?: MaintenanceGuardOptions) {
         new AppError(
           "Hệ thống đang được bảo trì để nâng cấp dịch vụ. Vui lòng quay lại sau.",
           503,
-          ERROR_CODE.SERVICE_UNAVAILABLE,
+          ERROR_CODE.SYSTEM_MAINTENANCE,
         ),
       );
     } catch (err) {

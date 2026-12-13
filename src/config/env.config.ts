@@ -26,7 +26,7 @@ export const envSchema = z
       ),
 
     // ── JWT ──────────────────────────────────────────────────────────────────
-    JWT_ALGORITHM: z.enum(["RS256", "HS256"]).default("RS256"),
+    JWT_ALGORITHM: z.enum(["RS256"]).default("RS256"),
     JWT_KEY_ID: z.string().default("template-be-auth-key-1"),
     JWT_PRIVATE_KEY: z.string().default(""),
     JWT_PUBLIC_KEY: z.string().default(""),
@@ -243,21 +243,18 @@ export const envSchema = z
   .refine(
     (env) => {
       if (env.NODE_ENV !== "production") return true;
-      if (
-        typeof env.INTERNAL_SERVICE_TOKEN === "string" &&
-        env.INTERNAL_SERVICE_TOKEN.trim().length > 0
-      ) {
-        const trimmed = env.INTERNAL_SERVICE_TOKEN.trim();
-        return (
-          trimmed.length >= 32 &&
-          !trimmed.toLowerCase().includes("change_me")
-        );
-      }
-      return true;
+      const trimmed =
+        typeof env.INTERNAL_SERVICE_TOKEN === "string"
+          ? env.INTERNAL_SERVICE_TOKEN.trim()
+          : "";
+      return (
+        trimmed.length >= 32 &&
+        !trimmed.toLowerCase().includes("change_me")
+      );
     },
     {
       message:
-        "INTERNAL_SERVICE_TOKEN phải có độ dài tối thiểu 32 ký tự và không dùng giá trị mẫu trong môi trường production",
+        "INTERNAL_SERVICE_TOKEN bắt buộc phải được cấu hình (>= 32 ký tự và không dùng giá trị mẫu) trong môi trường production",
       path: ["INTERNAL_SERVICE_TOKEN"],
     },
   );

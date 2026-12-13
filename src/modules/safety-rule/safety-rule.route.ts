@@ -33,19 +33,6 @@ internalRouter.get(
   controller.getInternalEffectiveConfig,
 );
 
-router.get(
-  "/internal/system-default",
-  requireInternalServiceToken,
-  controller.getSystemDefault,
-);
-
-router.get(
-  "/internal/effective",
-  requireInternalServiceToken,
-  validate(effectiveSafetyConfigQuerySchema, "query"),
-  controller.getInternalEffectiveConfig,
-);
-
 // ── 1. System Default ────────────────────────────────────────────────────────
 router.get(
   "/system-default",

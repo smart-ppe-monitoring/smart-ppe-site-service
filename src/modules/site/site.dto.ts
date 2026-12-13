@@ -46,8 +46,8 @@ export interface CreateSiteDto {
 export interface UpdateSiteDto {
   name?: string;
   code?: string;
-  address?: string;
-  description?: string;
+  address?: string | null;
+  description?: string | null;
   status?: SiteStatus;
   startDate?: string | Date | null;
   endDate?: string | Date | null;
@@ -77,7 +77,7 @@ export interface CreateZoneDto {
 export interface UpdateZoneDto {
   name?: string;
   code?: string;
-  description?: string;
+  description?: string | null;
   status?: ZoneStatus;
 }
 
@@ -115,7 +115,7 @@ export interface CreateRestrictedAreaDto {
   siteId: string;
   zoneId?: string | null;
   name: string;
-  description?: string;
+  description?: string | null;
   boundary: PointDto[] | any;
   status?: RestrictedAreaStatus;
 }
@@ -123,7 +123,7 @@ export interface CreateRestrictedAreaDto {
 export interface UpdateRestrictedAreaDto {
   zoneId?: string | null;
   name?: string;
-  description?: string;
+  description?: string | null;
   boundary?: PointDto[] | any;
   status?: RestrictedAreaStatus;
 }

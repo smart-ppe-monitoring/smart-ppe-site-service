@@ -24,6 +24,7 @@ export interface RemoteCameraConfig {
   modelVersionId?: string | null;
   captureFps?: number;
   roiPolygon?: any;
+  roiPolygons?: any;
   motionSensitivity?: number;
   createdAt?: string | Date;
   updatedAt?: string | Date;
@@ -54,10 +55,10 @@ export class CameraServiceClient {
       (envConfig.nodeEnv === "test" ? [0] : [0, 200, 600]);
   }
 
-  private async request<T>(
+  private async requestWithStatus<T>(
     endpoint: string,
     options: RequestInit & { token?: string } = {},
-  ): Promise<T | null> {
+  ): Promise<{ data: T | null; status: number }> {
     const url = `${this.baseUrl}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -92,50 +93,62 @@ export class CameraServiceClient {
       });
 
       if (!res.ok) {
-        if (res.status === 404) return null;
-        console.warn(`[CameraClient] Request to ${url} failed with status ${res.status}`);
-        return null;
+        if (res.status !== 404) {
+          console.warn(`[CameraClient] Request to ${url} failed with status ${res.status}`);
+        }
+        return { data: null, status: res.status };
       }
 
       const body = (await res.json()) as any;
-      return (body?.data ?? body) as T;
+      return { data: (body?.data ?? body) as T, status: res.status };
     } catch (err: unknown) {
       const errorMsg = (err as Error)?.message || String(err);
       console.warn(`[CameraClient] Failed to communicate with Camera Service (${url}):`, errorMsg);
-      return null;
+      return { data: null, status: 0 };
     } finally {
       clearTimeout(timeout);
     }
   }
 
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit & { token?: string } = {},
+  ): Promise<T | null> {
+    const res = await this.requestWithStatus<T>(endpoint, options);
+    return res.data;
+  }
+
   /**
-   * Tra cứu thông tin Camera theo ID (dùng internal lookup M2M khi không có User JWT)
+   * Tra cứu thông tin Camera theo ID (dùng internal lookup M2M khi không có User JWT hoặc bị 403 custom role)
    */
   async findCameraById(
     cameraId: string,
     token?: string,
   ): Promise<RemoteCameraItem | null> {
+    const internalEndpoint = `/api/v1/cameras/internal/lookup?id=${encodeURIComponent(cameraId)}`;
     if (!token) {
-      return this.request<RemoteCameraItem>(
-        `/api/v1/cameras/internal/lookup?id=${encodeURIComponent(cameraId)}`,
-      );
+      return this.request<RemoteCameraItem>(internalEndpoint);
     }
-    return this.request<RemoteCameraItem>(`/api/v1/cameras/${cameraId}`, {
-      token,
-    });
+    const primary = await this.requestWithStatus<RemoteCameraItem>(
+      `/api/v1/cameras/${cameraId}`,
+      { token },
+    );
+    if (!primary.data && primary.status === 403 && envConfig.internalService.token) {
+      return this.request<RemoteCameraItem>(internalEndpoint);
+    }
+    return primary.data;
   }
 
   /**
-   * Tra cứu cấu hình an toàn riêng biệt của Camera (dùng internal lookup M2M khi không có User JWT)
+   * Tra cứu cấu hình an toàn/phần cứng của Camera (dùng internal lookup M2M khi không có User JWT hoặc bị 403 custom role)
    */
   async findCameraConfig(
     cameraId: string,
     token?: string,
   ): Promise<RemoteCameraConfig | null> {
+    const internalEndpoint = `/api/v1/cameras/internal/lookup?id=${encodeURIComponent(cameraId)}`;
     if (!token) {
-      const lookup = await this.request<any>(
-        `/api/v1/cameras/internal/lookup?id=${encodeURIComponent(cameraId)}`,
-      );
+      const lookup = await this.request<any>(internalEndpoint);
       if (!lookup?.config) {
         return null;
       }
@@ -144,19 +157,63 @@ export class CameraServiceClient {
         cameraId: lookup.id || cameraId,
         captureFps: lookup.config.captureFps,
         roiPolygon: lookup.config.roiPolygon ?? null,
+        roiPolygons: lookup.config.roiPolygons ?? null,
         motionSensitivity: lookup.config.motionSensitivity,
       };
     }
-    return this.request<RemoteCameraConfig>(
+    const primary = await this.requestWithStatus<RemoteCameraConfig>(
       `/api/v1/cameras/${cameraId}/config`,
       { token },
     );
+    if (!primary.data && primary.status === 403 && envConfig.internalService.token) {
+      const lookup = await this.request<any>(internalEndpoint);
+      if (!lookup?.config) return null;
+      return {
+        id: lookup.id || cameraId,
+        cameraId: lookup.id || cameraId,
+        captureFps: lookup.config.captureFps,
+        roiPolygon: lookup.config.roiPolygon ?? null,
+        roiPolygons: lookup.config.roiPolygons ?? null,
+        motionSensitivity: lookup.config.motionSensitivity,
+      };
+    }
+    return primary.data;
+  }
+
+  /**
+   * Tra cứu đồng thời thông tin Camera + CameraConfig chỉ trong 1 HTTP call M2M khi không có User JWT
+   */
+  async findCameraWithConfig(
+    cameraId: string,
+    token?: string,
+  ): Promise<{ camera: RemoteCameraItem; config: RemoteCameraConfig | null } | null> {
+    if (!token) {
+      const lookup = await this.request<any>(
+        `/api/v1/cameras/internal/lookup?id=${encodeURIComponent(cameraId)}`,
+      );
+      if (!lookup) return null;
+      const cfg = lookup.config
+        ? {
+            id: lookup.id || cameraId,
+            cameraId: lookup.id || cameraId,
+            captureFps: lookup.config.captureFps,
+            roiPolygon: lookup.config.roiPolygon ?? null,
+            roiPolygons: lookup.config.roiPolygons ?? null,
+            motionSensitivity: lookup.config.motionSensitivity,
+          }
+        : null;
+      return { camera: lookup as RemoteCameraItem, config: cfg };
+    }
+    const camera = await this.findCameraById(cameraId, token);
+    if (!camera) return null;
+    const config = await this.findCameraConfig(cameraId, token);
+    return { camera, config };
   }
 
   private async postInternalEventWithRetry(
     endpoint: string,
     payload: Record<string, unknown>,
-  ): Promise<{ notified: boolean; affectedCount: number }> {
+  ): Promise<{ notified: boolean; affectedCount: number; affectedCameraIds?: string[] }> {
     const url = `${this.baseUrl}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
 
     for (let attempt = 0; attempt < this.retryDelaysMs.length; attempt += 1) {
@@ -192,6 +249,9 @@ export class CameraServiceClient {
           return {
             notified: true,
             affectedCount: Number(body?.data?.affectedCount ?? 0),
+            ...(Array.isArray(body?.data?.affectedCameraIds)
+              ? { affectedCameraIds: body.data.affectedCameraIds }
+              : {}),
           };
         }
 
@@ -223,7 +283,7 @@ export class CameraServiceClient {
     siteId: string;
     deletedAt?: string;
     reason?: string;
-  }): Promise<{ notified: boolean; affectedCount: number }> {
+  }): Promise<{ notified: boolean; affectedCount: number; affectedCameraIds?: string[] }> {
     return this.postInternalEventWithRetry(
       "/api/v1/cameras/internal/events/site-deleted",
       payload,

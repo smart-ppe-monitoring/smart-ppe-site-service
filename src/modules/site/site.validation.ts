@@ -38,6 +38,37 @@ export const restrictedAreaIdParamSchema = z.object({
 
 const CODE_REGEX = /^[A-Z0-9_-]+$/i;
 
+export function isValidCalendarDate(val: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const [yStr, mStr, dStr] = val.split("-");
+  const year = Number(yStr);
+  const month = Number(mStr);
+  const day = Number(dStr);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+const optionalCalendarDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày phải theo định dạng YYYY-MM-DD")
+  .refine(isValidCalendarDate, "Ngày không tồn tại trong lịch")
+  .optional();
+
+const nullableCalendarDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày phải theo định dạng YYYY-MM-DD")
+  .refine(isValidCalendarDate, "Ngày không tồn tại trong lịch")
+  .nullable()
+  .optional();
+
+export const forceDeleteQuerySchema = z.object({
+  force: z.enum(["true", "false"]).optional(),
+});
+
 // ── Contact Officer Schemas ──────────────────────────────────────────────────
 export const contactOfficerSchema = z.object({
   userId: uuidSchema.nullable().optional(),
@@ -86,14 +117,14 @@ const siteBaseSchema = z.object({
       { errorMap: () => ({ message: "Trạng thái công trường không hợp lệ" }) },
     )
     .optional(),
-  startDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày bắt đầu phải theo định dạng YYYY-MM-DD")
-    .optional(),
-  endDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày kết thúc phải theo định dạng YYYY-MM-DD")
-    .optional(),
+  startDate: optionalCalendarDateSchema.refine(
+    () => true,
+    "Ngày bắt đầu phải theo định dạng YYYY-MM-DD",
+  ),
+  endDate: optionalCalendarDateSchema.refine(
+    () => true,
+    "Ngày kết thúc phải theo định dạng YYYY-MM-DD",
+  ),
 });
 
 export const createSiteSchema = siteBaseSchema.refine(
@@ -111,16 +142,10 @@ export const createSiteSchema = siteBaseSchema.refine(
 
 export const updateSiteSchema = siteBaseSchema
   .extend({
-    startDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày bắt đầu phải theo định dạng YYYY-MM-DD")
-      .nullable()
-      .optional(),
-    endDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày kết thúc phải theo định dạng YYYY-MM-DD")
-      .nullable()
-      .optional(),
+    address: z.string().trim().max(500).nullable().optional(),
+    description: z.string().trim().max(1000).nullable().optional(),
+    startDate: nullableCalendarDateSchema,
+    endDate: nullableCalendarDateSchema,
   })
   .partial()
   .refine(
@@ -190,6 +215,9 @@ export const createZoneSchema = z.object({
 
 export const updateZoneSchema = createZoneSchema
   .omit({ siteId: true })
+  .extend({
+    description: z.string().trim().max(1000).nullable().optional(),
+  })
   .partial()
   .refine(
     (data) => Object.keys(data).length > 0,
@@ -236,13 +264,13 @@ export const polygonPointSchema = z.object({
 
 export const createRestrictedAreaSchema = z.object({
   siteId: uuidSchema.optional(),
-  zoneId: uuidSchema.optional(),
+  zoneId: uuidSchema.nullable().optional(),
   name: z
     .string({ required_error: "Tên vùng hạn chế là bắt buộc" })
     .trim()
     .min(2, "Tên vùng hạn chế phải có ít nhất 2 ký tự")
     .max(150, "Tên vùng hạn chế không được vượt quá 150 ký tự"),
-  description: z.string().trim().max(1000).optional(),
+  description: z.string().trim().max(1000).nullable().optional(),
   boundary: z
     .array(polygonPointSchema, {
       required_error: "Tọa độ đa giác (boundary) là bắt buộc",
@@ -260,7 +288,7 @@ export const updateRestrictedAreaSchema = z
   .object({
     zoneId: uuidSchema.nullable().optional(),
     name: z.string().trim().min(2).max(150).optional(),
-    description: z.string().trim().max(1000).optional(),
+    description: z.string().trim().max(1000).nullable().optional(),
     boundary: z
       .array(polygonPointSchema)
       .min(3, "Đa giác vùng hạn chế phải có tối thiểu 3 điểm tọa độ")

@@ -83,7 +83,7 @@ function assertValidAccessTokenClaims(payload: any): void {
     );
   }
 
-  if (payload.mustChangePassword === true) {
+  if (payload.mustChangePassword === true || payload.mustChangePassword === "true") {
     throw new AppError(
       "Yêu cầu đổi mật khẩu trước khi tiếp tục",
       403,
@@ -188,6 +188,18 @@ export async function authMiddleware(
         if (cachedRaw) {
           const cached = JSON.parse(cachedRaw);
           if (cached && cached.isActive !== false) {
+            if (cached.expiresAt && new Date(cached.expiresAt).getTime() <= Date.now()) {
+              return next(new AppError("API Key không hợp lệ hoặc đã hết hạn", 401, ERROR_CODE.UNAUTHORIZED));
+            }
+            if (cached.user?.isActive === false) {
+              return next(new AppError("Tài khoản đã bị vô hiệu hóa", 403, ERROR_CODE.USER_INACTIVE));
+            }
+            if (
+              cached.user?.mustChangePassword === true ||
+              cached.user?.mustChangePassword === "true"
+            ) {
+              return next(new AppError("Yêu cầu đổi mật khẩu trước khi tiếp tục", 403, ERROR_CODE.FORBIDDEN));
+            }
             req.user = {
               id: cached.user?.id || cached.userId,
               email: cached.user?.email || "",

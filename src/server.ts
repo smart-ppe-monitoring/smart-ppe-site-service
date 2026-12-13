@@ -13,7 +13,10 @@ import siteApp from "./site.app";
 import { envConfig } from "./config/env.config";
 import { sitePrisma } from "./database/site.client";
 import { safetyRuleCacheService } from "./modules/safety-rule/safety-rule-cache.service";
-import { getSharedRateLimitRedisClient } from "./middlewares/rate-limit.middleware";
+import {
+  closeSharedRateLimitRedisClient,
+  getSharedRateLimitRedisClient,
+} from "./middlewares/rate-limit.middleware";
 import { siteRepository } from "./modules/site/site.repository";
 import { CameraSyncOutboxRelay } from "./modules/site/camera-sync.outbox";
 
@@ -31,9 +34,10 @@ if (envConfig.redis.enabled && process.env.NODE_ENV !== "test") {
   });
   pubSubSubscriber.on("error", () => {});
   pubSubSubscriber.connect().catch(() => {});
+  getSharedRateLimitRedisClient();
   safetyRuleCacheService.initPubSub(
     pubSubSubscriber,
-    getSharedRateLimitRedisClient(),
+    () => getSharedRateLimitRedisClient(),
   );
 }
 
@@ -96,6 +100,7 @@ export async function handleSiteShutdown(signal: string): Promise<void> {
     // 3. Disconnect Redis Pub/Sub & database client
     cameraSyncRelay.stop();
     await safetyRuleCacheService.closePubSub().catch(() => {});
+    await closeSharedRateLimitRedisClient().catch(() => {});
     await sitePrisma.$disconnect().catch((err: any) => {
       console.warn("[Site Service] Error disconnecting sitePrisma:", err.message);
     });

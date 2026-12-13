@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { createRequireInternalServiceToken } from "../src/middlewares/internal-auth.middleware";
 import { GATEWAY_HEADERS } from "../src/common/constants/gateway.constant";
 import { ERROR_CODE } from "../src/common/errors/error-code";
-import { safetyRuleRouter } from "../src/modules/safety-rule/safety-rule.route";
+import {
+  safetyRuleRouter,
+  safetyRuleInternalRouter,
+} from "../src/modules/safety-rule/safety-rule.route";
 import { CameraServiceClient } from "../src/clients/camera.client";
 import { ReportingServiceClient } from "../src/clients/reporting.client";
 import { envConfig } from "../src/config/env.config";
@@ -50,18 +53,18 @@ describe("Internal M2M Safety Rules & Service Clients", () => {
     assert.equal(capturedErr, undefined);
   });
 
-  it("mounts /internal/effective and /internal/system-default without authMiddleware", () => {
-    const stack = (safetyRuleRouter as any).stack as any[];
-    const routeLayers = stack.filter((layer) => layer.route?.path);
+  it("mounts /effective and /system-default on safetyRuleInternalRouter without authMiddleware", () => {
+    const internalStack = (safetyRuleInternalRouter as any).stack as any[];
+    const internalRouteLayers = internalStack.filter((layer) => layer.route?.path);
 
-    const internalEffective = routeLayers.find(
-      (layer) => layer.route.path === "/internal/effective",
+    const internalEffective = internalRouteLayers.find(
+      (layer) => layer.route.path === "/effective",
     );
-    const internalDefault = routeLayers.find(
-      (layer) => layer.route.path === "/internal/system-default",
+    const internalDefault = internalRouteLayers.find(
+      (layer) => layer.route.path === "/system-default",
     );
-    assert.ok(internalEffective, "/internal/effective must exist on safetyRuleRouter");
-    assert.ok(internalDefault, "/internal/system-default must exist on safetyRuleRouter");
+    assert.ok(internalEffective, "/effective must exist on safetyRuleInternalRouter");
+    assert.ok(internalDefault, "/system-default must exist on safetyRuleInternalRouter");
 
     const effectiveMiddlewares = internalEffective.route.stack.map((s: any) => s.name);
     assert.ok(effectiveMiddlewares.includes("requireInternalServiceTokenMiddleware"));
@@ -70,6 +73,12 @@ describe("Internal M2M Safety Rules & Service Clients", () => {
     const defaultMiddlewares = internalDefault.route.stack.map((s: any) => s.name);
     assert.ok(defaultMiddlewares.includes("requireInternalServiceTokenMiddleware"));
     assert.ok(!defaultMiddlewares.includes("authMiddleware"));
+
+    const publicStack = (safetyRuleRouter as any).stack as any[];
+    const shadowedInternal = publicStack.filter(
+      (layer) => layer.route?.path?.startsWith("/internal/"),
+    );
+    assert.equal(shadowedInternal.length, 0);
   });
 
   it("CameraServiceClient and ReportingServiceClient call M2M internal endpoints when User JWT is absent", async () => {

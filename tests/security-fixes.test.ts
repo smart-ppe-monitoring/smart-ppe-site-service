@@ -886,6 +886,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
       ALLOWED_ORIGINS: "https://app.smart-ppe.com",
       ENCRYPTION_KEY: "c".repeat(32),
       GATEWAY_INTERNAL_SECRET: "g".repeat(32),
+      INTERNAL_SERVICE_TOKEN: "i".repeat(32),
       GOOGLE_OAUTH_ALLOWED_REDIRECT_URIS: "https://app.smart-ppe.com/callback",
     };
 
@@ -2525,7 +2526,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
       assert.equal(errorThrown, undefined);
     });
 
-    it("should block non-admin requests with 503 SERVICE_UNAVAILABLE when maintenance mode is active", async () => {
+    it("should block non-admin requests with 503 SYSTEM_MAINTENANCE when maintenance mode is active", async () => {
       const guard = maintenanceGuard({ isMaintenanceMode: true });
       const req = {
         url: "/api/v1/sites",
@@ -2539,7 +2540,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
 
       assert.ok(errorThrown instanceof AppError);
       assert.equal(errorThrown.statusCode, 503);
-      assert.equal(errorThrown.code, ERROR_CODE.SERVICE_UNAVAILABLE);
+      assert.equal(errorThrown.code, ERROR_CODE.SYSTEM_MAINTENANCE);
       assert.match(errorThrown.message, /bảo trì/);
     });
 

@@ -14,6 +14,7 @@ import {
   RestrictedAreaQueryDto,
 } from "./site.dto";
 import { DEFAULT_SAFETY_CONFIG, SITE_STATUS } from "../../common/constants/site.constant";
+import { PERMISSIONS } from "../../common/constants/permission.constant";
 import { ROLES } from "../../common/constants/role.constant";
 import { formatPaginationMeta } from "../../common/helpers/pagination.helper";
 import {
@@ -163,34 +164,49 @@ export class SiteService {
     assertSiteActive(site);
   }
 
+  private canManageAiModel(user?: UserContext): boolean {
+    if (!user) return true;
+    if (user.role === ROLES.ADMIN || user.role === "ADMIN") return true;
+    return Boolean(user.permissions?.includes(PERMISSIONS.PPE_MODEL_MANAGE));
+  }
+
   /**
    * Gửi cascade sang camera-service ngay sau khi xóa; nếu thành công thì đánh dấu outbox DELIVERED,
    * nếu thất bại bản ghi outbox vẫn PENDING để CameraSyncOutboxRelay gửi lại.
    */
-  private async dispatchCameraSync(
+  private async dispatchCameraSync<T extends { notified: boolean }>(
     eventType: (typeof CAMERA_SYNC_EVENT)[keyof typeof CAMERA_SYNC_EVENT],
     aggregateId: string,
-    send: () => Promise<{ notified: boolean }>,
-  ): Promise<void> {
+    send: () => Promise<T>,
+  ): Promise<T | null> {
     try {
       const res = await send();
       if (res?.notified) {
         await this.repository.markCameraSyncDelivered?.(eventType, aggregateId);
-        return;
+        return res;
       }
       console.warn(
         `[SiteService] camera-service chưa xác nhận ${eventType} ${aggregateId}; outbox sẽ gửi lại.`,
       );
+      return res;
     } catch (err: unknown) {
       console.warn(
         `[SiteService] Failed to notify camera-service for ${eventType} ${aggregateId}:`,
         (err as Error)?.message || err,
       );
+      return null;
     }
   }
 
   // ── Site Operations ────────────────────────────────────────────────────────
-  async createSite(data: CreateSiteDto, actorId?: string, _user?: UserContext) {
+  async createSite(data: CreateSiteDto, actorId?: string, user?: UserContext) {
+    if (user && user.role !== ROLES.ADMIN && user.role !== "ADMIN") {
+      throw new AppError(
+        "Chỉ Quản trị viên mới có quyền tạo công trường mới",
+        403,
+        ERROR_CODE.FORBIDDEN,
+      );
+    }
     const existing = await this.repository.findSiteByCode(data.code);
     if (existing) {
       throw new AppError(
@@ -310,6 +326,13 @@ export class SiteService {
   }
 
   async deleteSite(id: string, force = false, actorId?: string, user?: UserContext) {
+    if (force && user && user.role !== ROLES.ADMIN && user.role !== "ADMIN") {
+      throw new AppError(
+        "Chỉ Quản trị viên mới có quyền xóa vĩnh viễn công trường",
+        403,
+        ERROR_CODE.FORBIDDEN,
+      );
+    }
     this.assertSiteAccess(id, user);
     const site = await this.findSiteById(id, user);
 
@@ -340,9 +363,12 @@ export class SiteService {
     const deleted = await this.repository.deleteSite(id, cameraSyncPayload);
     this.cache?.invalidateSite?.(id);
 
-    await this.dispatchCameraSync(CAMERA_SYNC_EVENT.SITE_DELETED, id, () =>
+    const syncResult = await this.dispatchCameraSync(CAMERA_SYNC_EVENT.SITE_DELETED, id, () =>
       this.cameraClient.notifySiteDeleted(cameraSyncPayload),
     );
+    if (Array.isArray(syncResult?.affectedCameraIds) && syncResult.affectedCameraIds.length > 0) {
+      await this.repository.deleteCameraSafetyConfigsByCameraIds?.(syncResult.affectedCameraIds);
+    }
 
     // Ghi AuditLog xóa công trường
     await this.audit?.recordLog({
@@ -532,6 +558,22 @@ export class SiteService {
     this.assertSiteAccess(siteId, user);
     const site = await this.findSiteById(siteId, user);
     this.assertSiteActive(site);
+
+    if (data.modelVersionId !== undefined) {
+      const existingConfig =
+        typeof this.repository.findSafetyConfigBySiteId === "function"
+          ? await this.repository.findSafetyConfigBySiteId(siteId)
+          : null;
+      const incomingModelId = data.modelVersionId ?? null;
+      const currentModelId = existingConfig?.modelVersionId ?? null;
+      if (incomingModelId !== currentModelId && !this.canManageAiModel(user)) {
+        throw new AppError(
+          "Chỉ Quản trị viên mới có quyền thay đổi phiên bản mô hình AI",
+          403,
+          ERROR_CODE.FORBIDDEN,
+        );
+      }
+    }
 
     if (data.modelVersionId) {
       const modelVersion = await this.reportingClient.findActiveModelVersion(

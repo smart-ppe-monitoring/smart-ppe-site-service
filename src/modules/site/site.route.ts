@@ -22,6 +22,7 @@ import {
   createRestrictedAreaDirectSchema,
   updateRestrictedAreaSchema,
   restrictedAreaQuerySchema,
+  forceDeleteQuerySchema,
 } from "./site.validation";
 
 // ── Site Routes (/api/v1/sites) ──────────────────────────────────────────────
@@ -71,6 +72,7 @@ siteRouter.delete(
   maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_SITE_MANAGE),
   validate(siteIdParamSchema, "params"),
+  validate(forceDeleteQuerySchema, "query"),
   siteController.deleteSite,
 );
 
@@ -191,6 +193,7 @@ zoneRouter.delete(
   maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_ZONE_MANAGE),
   validate(zoneIdParamSchema, "params"),
+  validate(forceDeleteQuerySchema, "query"),
   siteController.deleteZone,
 );
 

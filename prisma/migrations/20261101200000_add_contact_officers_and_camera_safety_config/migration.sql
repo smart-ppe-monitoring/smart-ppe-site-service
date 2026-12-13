@@ -6,7 +6,8 @@ ALTER TABLE "sites" ADD COLUMN IF NOT EXISTS "contact_person" VARCHAR(150);
 ALTER TABLE "sites" ADD COLUMN IF NOT EXISTS "contact_phone" VARCHAR(100);
 ALTER TABLE "sites" ADD COLUMN IF NOT EXISTS "contact_officers" JSONB DEFAULT '[]';
 
--- AlterTable: site_safety_configs (đổi model_version_id từ UUID sang VARCHAR(100))
+-- AlterTable: site_safety_configs (bổ sung cột nếu triển khai trên DB mới trước khi đổi kiểu sang VARCHAR(100))
+ALTER TABLE "site_safety_configs" ADD COLUMN IF NOT EXISTS "model_version_id" VARCHAR(100);
 ALTER TABLE "site_safety_configs" ALTER COLUMN "model_version_id" TYPE VARCHAR(100) USING model_version_id::varchar;
 
 -- CreateTable: camera_safety_configs

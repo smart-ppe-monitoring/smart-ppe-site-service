@@ -28,6 +28,7 @@ import {
   ConfigResolutionSource,
 } from "./safety-rule.constant";
 import { AUDIT_ACTION } from "../../common/constants/audit-log.constant";
+import { PERMISSIONS } from "../../common/constants/permission.constant";
 import { ROLES } from "../../common/constants/role.constant";
 import { assertSiteActive } from "../site/site-status.guard";
 
@@ -36,6 +37,7 @@ export interface SafetyRuleActorContext {
   role?: string;
   siteId?: string | null;
   siteIds?: string[];
+  permissions?: string[];
 }
 
 /**
@@ -63,6 +65,12 @@ export class SafetyRuleService {
     this.cameraClient = cameraClient || cameraServiceClient;
     this.reportingClient = reportingClient || reportingServiceClient;
     this.cache = cache || safetyRuleCacheService;
+  }
+
+  private canManageAiModel(user?: SafetyRuleActorContext): boolean {
+    if (!user) return true;
+    if (user.role === ROLES.ADMIN || user.role === "ADMIN") return true;
+    return Boolean(user.permissions?.includes(PERMISSIONS.PPE_MODEL_MANAGE));
   }
 
   private assertSiteAccess(
@@ -209,6 +217,22 @@ export class SafetyRuleService {
       );
     }
     assertSiteActive(site);
+
+    if (data.modelVersionId !== undefined) {
+      const existingConfig =
+        typeof this.repository.findSiteSafetyConfig === "function"
+          ? await this.repository.findSiteSafetyConfig(siteId)
+          : null;
+      const incomingModelId = data.modelVersionId ?? null;
+      const currentModelId = existingConfig?.modelVersionId ?? null;
+      if (incomingModelId !== currentModelId && !this.canManageAiModel(user)) {
+        throw new AppError(
+          "Chỉ Quản trị viên mới có quyền thay đổi phiên bản mô hình AI",
+          403,
+          ERROR_CODE.FORBIDDEN,
+        );
+      }
+    }
 
     if (data.modelVersionId) {
       const modelVersion = await this.reportingClient.findActiveModelVersion(
@@ -382,6 +406,29 @@ export class SafetyRuleService {
       throw new AppError("Không tìm thấy camera", 404, ERROR_CODE.NOT_FOUND);
     }
     this.assertSiteAccess(camera.siteId, user);
+    if (typeof this.repository.findSiteById === "function") {
+      const site = await this.repository.findSiteById(camera.siteId);
+      if (!site) {
+        throw new AppError("Không tìm thấy công trường", 404, ERROR_CODE.NOT_FOUND);
+      }
+      assertSiteActive(site);
+    }
+
+    if (data.modelVersionId !== undefined) {
+      const existingCamCfg =
+        typeof this.repository.findCameraSafetyConfig === "function"
+          ? await this.repository.findCameraSafetyConfig(cameraId)
+          : null;
+      const incomingModelId = data.modelVersionId ?? null;
+      const currentModelId = existingCamCfg?.modelVersionId ?? null;
+      if (incomingModelId !== currentModelId && !this.canManageAiModel(user)) {
+        throw new AppError(
+          "Chỉ Quản trị viên mới có quyền thay đổi phiên bản mô hình AI",
+          403,
+          ERROR_CODE.FORBIDDEN,
+        );
+      }
+    }
 
     if (data.modelVersionId) {
       const modelVersion = await this.reportingClient.findActiveModelVersion(
@@ -465,6 +512,13 @@ export class SafetyRuleService {
       throw new AppError("Không tìm thấy camera", 404, ERROR_CODE.NOT_FOUND);
     }
     this.assertSiteAccess(camera.siteId, user);
+    if (typeof this.repository.findSiteById === "function") {
+      const site = await this.repository.findSiteById(camera.siteId);
+      if (!site) {
+        throw new AppError("Không tìm thấy công trường", 404, ERROR_CODE.NOT_FOUND);
+      }
+      assertSiteActive(site);
+    }
 
     // Chỉ xóa override an toàn trong ppe_site_db. KHÔNG gọi DELETE /cameras/:id/config
     // vì CameraConfig bên camera-service chứa ROI/FPS/resolution, không chứa safety rule.
@@ -524,30 +578,60 @@ export class SafetyRuleService {
     let isCameraOverride = false;
 
     if (query.cameraId) {
-      camera = await this.cameraClient.findCameraById(query.cameraId, token);
-      if (!camera) {
-        throw new AppError("Không tìm thấy camera", 404, ERROR_CODE.NOT_FOUND);
-      }
-      if (query.siteId && camera.siteId !== query.siteId) {
-        throw new AppError(
-          "Camera không thuộc công trường được chỉ định",
-          400,
-          ERROR_CODE.VALIDATION_ERROR,
+      if (
+        !token &&
+        typeof (this.cameraClient as any).findCameraWithConfig === "function"
+      ) {
+        const lookup = await (this.cameraClient as any).findCameraWithConfig(
+          query.cameraId,
+          token,
         );
-      }
-      siteId = camera.siteId;
-      if (siteId) {
-        this.assertSiteAccess(siteId, user);
-      }
+        camera = lookup?.camera ?? null;
+        if (!camera) {
+          throw new AppError("Không tìm thấy camera", 404, ERROR_CODE.NOT_FOUND);
+        }
+        if (query.siteId && camera.siteId !== query.siteId) {
+          throw new AppError(
+            "Camera không thuộc công trường được chỉ định",
+            400,
+            ERROR_CODE.VALIDATION_ERROR,
+          );
+        }
+        siteId = camera.siteId;
+        if (siteId) {
+          this.assertSiteAccess(siteId, user);
+        }
+        cameraSafetyOverride =
+          typeof this.repository.findCameraSafetyConfig === "function"
+            ? await this.repository.findCameraSafetyConfig(query.cameraId)
+            : null;
+        cameraHardware = lookup?.config ?? null;
+      } else {
+        camera = await this.cameraClient.findCameraById(query.cameraId, token);
+        if (!camera) {
+          throw new AppError("Không tìm thấy camera", 404, ERROR_CODE.NOT_FOUND);
+        }
+        if (query.siteId && camera.siteId !== query.siteId) {
+          throw new AppError(
+            "Camera không thuộc công trường được chỉ định",
+            400,
+            ERROR_CODE.VALIDATION_ERROR,
+          );
+        }
+        siteId = camera.siteId;
+        if (siteId) {
+          this.assertSiteAccess(siteId, user);
+        }
 
-      const [localSafety, hardware] = await Promise.all([
-        typeof this.repository.findCameraSafetyConfig === "function"
-          ? this.repository.findCameraSafetyConfig(query.cameraId)
-          : Promise.resolve(null),
-        this.cameraClient.findCameraConfig(query.cameraId, token),
-      ]);
-      cameraSafetyOverride = localSafety;
-      cameraHardware = hardware;
+        const [localSafety, hardware] = await Promise.all([
+          typeof this.repository.findCameraSafetyConfig === "function"
+            ? this.repository.findCameraSafetyConfig(query.cameraId)
+            : Promise.resolve(null),
+          this.cameraClient.findCameraConfig(query.cameraId, token),
+        ]);
+        cameraSafetyOverride = localSafety;
+        cameraHardware = hardware;
+      }
     }
 
     if (!siteId) {
@@ -666,6 +750,7 @@ export class SafetyRuleService {
 
     const captureFps = cameraHardware?.captureFps ?? null;
     const roiPolygon = cameraHardware?.roiPolygon ?? null;
+    const roiPolygons = cameraHardware?.roiPolygons ?? null;
     const motionSensitivity = cameraHardware?.motionSensitivity ?? null;
 
     const result: EffectiveSafetyConfigResultDto = {
@@ -691,6 +776,7 @@ export class SafetyRuleService {
       resolvedAt: new Date().toISOString(),
       captureFps,
       roiPolygon,
+      roiPolygons,
       motionSensitivity,
     };
 
@@ -734,17 +820,19 @@ export class SafetyRuleService {
   }
 
   clearCache(siteId?: string, cameraId?: string): void {
-    if (cameraId) {
-      this.cache.invalidateCamera(cameraId);
-    } else if (siteId) {
-      this.cache.invalidateSite(siteId);
-    } else {
+    if (!siteId && !cameraId) {
       // SEC-15: Prevent unconstrained company-wide cache purge triggering DB stampede
       throw new AppError(
         "Phải cung cấp ít nhất siteId hoặc cameraId để xóa cache",
         400,
         ERROR_CODE.VALIDATION_ERROR,
       );
+    }
+    if (siteId) {
+      this.cache.invalidateSite(siteId);
+    }
+    if (cameraId) {
+      this.cache.invalidateCamera(cameraId);
     }
   }
 }

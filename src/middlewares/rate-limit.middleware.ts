@@ -32,11 +32,17 @@ export function getSharedRateLimitRedisClient(): IORedis | null {
       lazyConnect: true,
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
-      retryStrategy: () => null, // Không thử lại vô hạn để tránh treo event loop
+      retryStrategy: (times) => Math.min(times * 500, 5000),
     });
 
-    sharedRedisClient.on("connect", () => {
+    sharedRedisClient.on("ready", () => {
       isRedisConnected = true;
+    });
+    sharedRedisClient.on("close", () => {
+      isRedisConnected = false;
+    });
+    sharedRedisClient.on("end", () => {
+      isRedisConnected = false;
     });
     sharedRedisClient.on("error", () => {
       isRedisConnected = false;
@@ -46,6 +52,26 @@ export function getSharedRateLimitRedisClient(): IORedis | null {
     });
   }
   return isRedisConnected ? sharedRedisClient : null;
+}
+
+export function isSharedRateLimitRedisConnected(): boolean {
+  return Boolean(sharedRedisClient && isRedisConnected);
+}
+
+export async function closeSharedRateLimitRedisClient(): Promise<void> {
+  if (!sharedRedisClient) return;
+  const client = sharedRedisClient;
+  sharedRedisClient = null;
+  isRedisConnected = false;
+  try {
+    if (typeof client.quit === "function") {
+      await client.quit();
+    } else if (typeof client.disconnect === "function") {
+      client.disconnect();
+    }
+  } catch {
+    // Ignore close errors during shutdown
+  }
 }
 
 /**
@@ -228,6 +254,15 @@ export const rateLimitMiddleware = createRateLimiter({
   windowMs: envConfig.rateLimit.windowMs,
   maxRequests: envConfig.rateLimit.maxRequests,
   message: "Too many requests, please try again later",
+});
+
+/**
+ * Rate Limiter dành riêng cho internal M2M endpoints (AI Live Engine sync nhiều camera từ 1 container IP)
+ */
+export const internalRateLimitMiddleware = createRateLimiter({
+  windowMs: envConfig.rateLimit.windowMs,
+  maxRequests: Math.max(10000, envConfig.rateLimit.maxRequests * 10),
+  message: "Internal service rate limit exceeded",
 });
 
 /**

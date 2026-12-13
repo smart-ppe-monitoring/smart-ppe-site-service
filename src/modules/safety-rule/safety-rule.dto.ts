@@ -70,6 +70,7 @@ export interface EffectiveSafetyConfigResultDto {
   restrictedAreas: ResolvedRestrictedAreaDto[];
   captureFps?: number;
   roiPolygon?: any;
+  roiPolygons?: any;
   motionSensitivity?: number;
   source: ConfigResolutionSource;
   resolvedAt: string;

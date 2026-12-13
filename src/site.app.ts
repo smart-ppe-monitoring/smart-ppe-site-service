@@ -16,7 +16,11 @@ import {
   safetyRuleRouter,
   safetyRuleInternalRouter,
 } from "./modules/safety-rule/safety-rule.route";
-import { rateLimitMiddleware } from "./middlewares/rate-limit.middleware";
+import {
+  rateLimitMiddleware,
+  internalRateLimitMiddleware,
+  isSharedRateLimitRedisConnected,
+} from "./middlewares/rate-limit.middleware";
 import {
   requestIdMiddleware,
   requireGatewayOrigin,
@@ -121,20 +125,56 @@ export async function checkDatabaseHealth(
   return cachedDbHealthy;
 }
 
+let lastOutboxCheckTime = 0;
+let cachedOutboxPending: number | null = null;
+
+async function getPendingOutboxCount(): Promise<number | null> {
+  const now = Date.now();
+  if (now - lastOutboxCheckTime < DB_HEALTH_CACHE_TTL_MS) {
+    return cachedOutboxPending;
+  }
+  try {
+    const client: any = sitePrisma;
+    if (typeof client.cameraSyncOutbox?.count === "function") {
+      cachedOutboxPending = await client.cameraSyncOutbox.count({
+        where: { status: "PENDING" },
+      });
+    } else {
+      cachedOutboxPending = null;
+    }
+  } catch {
+    cachedOutboxPending = null;
+  }
+  lastOutboxCheckTime = now;
+  return cachedOutboxPending;
+}
+
 export function resetDatabaseHealthCache(): void {
   lastDbCheckTime = 0;
   cachedDbHealthy = false;
+  lastOutboxCheckTime = 0;
+  cachedOutboxPending = null;
 }
 
 const healthHandler = async (_req: express.Request, res: express.Response) => {
-  const isHealthy = await checkDatabaseHealth();
+  const [isHealthy, outboxPending] = await Promise.all([
+    checkDatabaseHealth(),
+    getPendingOutboxCount(),
+  ]);
   const dbStatus = isHealthy ? "up" : "down";
+  const redisStatus = !envConfig.redis.enabled
+    ? "disabled"
+    : isSharedRateLimitRedisConnected()
+      ? "up"
+      : "down";
 
   res.status(isHealthy ? 200 : 503).json({
     status: isHealthy ? "ok" : "degraded",
     service: "site-service",
     checks: {
       database: dbStatus,
+      redis: redisStatus,
+      ...(outboxPending !== null ? { cameraSyncOutboxPending: outboxPending } : {}),
     },
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
@@ -195,12 +235,12 @@ siteApp.use(
 
 siteApp.use(
   "/api/v1/safety-rules/internal",
-  rateLimitMiddleware,
+  internalRateLimitMiddleware,
   safetyRuleInternalRouter,
 );
 siteApp.use(
   "/safety-rules/internal",
-  rateLimitMiddleware,
+  internalRateLimitMiddleware,
   safetyRuleInternalRouter,
 );
 
