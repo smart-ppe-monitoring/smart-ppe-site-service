@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { siteController } from "./site.controller";
 import { authMiddleware } from "../../middlewares/auth.middleware";
+import { requireInternalServiceToken } from "../../middlewares/internal-auth.middleware";
 import { maintenanceGuard } from "../../middlewares/maintenance.middleware";
 import { requirePermission } from "../../middlewares/permission.middleware";
 import { validate } from "../../middlewares/validate.middleware";
@@ -23,7 +24,18 @@ import {
   updateRestrictedAreaSchema,
   restrictedAreaQuerySchema,
   forceDeleteQuerySchema,
+  checkSiteIdsExistsSchema,
 } from "./site.validation";
+
+// ── Internal Site Routes (/api/v1/sites/internal) ────────────────────────────
+export const siteInternalRouter = Router();
+
+siteInternalRouter.post(
+  "/exists",
+  requireInternalServiceToken,
+  validate(checkSiteIdsExistsSchema),
+  siteController.checkSitesExist,
+);
 
 // ── Site Routes (/api/v1/sites) ──────────────────────────────────────────────
 export const siteRouter = Router();

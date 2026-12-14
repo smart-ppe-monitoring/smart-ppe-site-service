@@ -9,6 +9,7 @@ import {
 } from "./middlewares/error.middleware";
 import {
   siteRouter,
+  siteInternalRouter,
   zoneRouter,
   restrictedAreaRouter,
 } from "./modules/site/site.route";
@@ -193,6 +194,18 @@ if (envConfig.nodeEnv !== "production") {
 }
 
 // 4. Mount Site, Zone & Restricted Area Routes
+// Internal M2M endpoint (mounted before siteRouter, outside requireGatewayOrigin)
+siteApp.use(
+  "/api/v1/sites/internal",
+  internalRateLimitMiddleware,
+  siteInternalRouter,
+);
+siteApp.use(
+  "/sites/internal",
+  internalRateLimitMiddleware,
+  siteInternalRouter,
+);
+
 // Hỗ trợ dual-mount cả prefix /api/v1/sites và /sites khi qua Gateway hoặc gọi trực tiếp
 siteApp.use(
   "/api/v1/sites",

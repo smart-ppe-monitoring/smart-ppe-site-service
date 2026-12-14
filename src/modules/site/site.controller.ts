@@ -400,6 +400,23 @@ export class SiteController {
       next(error);
     }
   };
+
+  checkSitesExist = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const { siteIds } = req.body as { siteIds: string[] };
+      const data = await this.service.checkSitesExist(siteIds);
+      res.json({
+        success: true,
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
 }
 
 export const siteController = new SiteController();

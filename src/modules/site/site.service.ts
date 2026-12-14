@@ -33,6 +33,10 @@ import {
   ReportingServiceClient,
   reportingServiceClient,
 } from "../../clients/reporting.client";
+import {
+  IdentityServiceClient,
+  identityServiceClient,
+} from "../../clients/identity.client";
 import { assertSiteActive } from "./site-status.guard";
 import { CAMERA_SYNC_EVENT } from "./camera-sync.outbox";
 
@@ -102,6 +106,10 @@ export class SiteService {
     ReportingServiceClient,
     "findActiveModelVersion"
   >;
+  private readonly identityClient: Pick<
+    IdentityServiceClient,
+    "notifySiteDeleted"
+  >;
 
   constructor(
     repository?: SiteRepository,
@@ -112,12 +120,14 @@ export class SiteService {
       "notifySiteDeleted" | "notifyZoneDeleted"
     >,
     reportingClient?: Pick<ReportingServiceClient, "findActiveModelVersion">,
+    identityClient?: Pick<IdentityServiceClient, "notifySiteDeleted">,
   ) {
     this.repository = repository || siteRepository;
     this.audit = audit !== undefined ? audit : defaultSiteAuditLogger;
     this.cache = cache || safetyRuleCacheService;
     this.cameraClient = cameraClient || cameraServiceClient;
     this.reportingClient = reportingClient || reportingServiceClient;
+    this.identityClient = identityClient || identityServiceClient;
   }
 
   /**
@@ -370,6 +380,14 @@ export class SiteService {
       await this.repository.deleteCameraSafetyConfigsByCameraIds?.(syncResult.affectedCameraIds);
     }
 
+    // Best-effort notify Identity Service to unassign deleted siteId from users
+    await this.identityClient.notifySiteDeleted?.(id).catch((err: unknown) => {
+      console.warn(
+        `[SiteService] Failed to notify identity-service for site delete ${id}:`,
+        (err as Error)?.message || err,
+      );
+    });
+
     // Ghi AuditLog xóa công trường
     await this.audit?.recordLog({
       actorId,
@@ -383,6 +401,25 @@ export class SiteService {
     });
 
     return deleted;
+  }
+
+  async checkSitesExist(siteIds: string[]): Promise<{
+    exists: boolean;
+    existingIds: string[];
+    missingIds: string[];
+  }> {
+    const uniqueIds = Array.from(new Set(siteIds.filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      return { exists: true, existingIds: [], missingIds: [] };
+    }
+    const existingIds = await this.repository.findExistingSiteIds(uniqueIds);
+    const existingSet = new Set(existingIds);
+    const missingIds = uniqueIds.filter((sid) => !existingSet.has(sid));
+    return {
+      exists: missingIds.length === 0,
+      existingIds,
+      missingIds,
+    };
   }
 
   async archiveSite(id: string, user?: UserContext) {

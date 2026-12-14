@@ -7,6 +7,7 @@ import { JWT_PURPOSE, JWT_ALGORITHM } from "../common/constants/jwt.constant";
 import { hashApiKey } from "../common/helpers/crypto.helper";
 import { defaultJwksResolver } from "../common/helpers/jwks.helper";
 import { getSharedRateLimitRedisClient } from "./rate-limit.middleware";
+import { isTokenRevoked } from "../common/helpers/token-revocation.helper";
 
 async function verifyRs256TokenWithJwks(
   token: string,
@@ -288,6 +289,25 @@ export async function authMiddleware(
       assertValidAccessTokenClaims(payload);
     } catch (claimErr) {
       next(claimErr);
+      return;
+    }
+
+    // Immediate Redis revocation check (fail-open if Redis unavailable)
+    const userId = payload.id || payload.sub;
+    if (
+      await isTokenRevoked({
+        userId,
+        roleId: payload.roleId,
+        iat: payload.iat,
+      })
+    ) {
+      next(
+        new AppError(
+          "Phiên đăng nhập hoặc quyền hạn đã bị thu hồi",
+          401,
+          ERROR_CODE.TOKEN_REVOKED,
+        ),
+      );
       return;
     }
 

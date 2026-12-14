@@ -141,6 +141,9 @@ export const envSchema = z
     REPORTING_SERVICE_STANDALONE: z.string().default("false"),
     REPORTING_SERVICE_URL: z.string().default("http://localhost:8894"),
 
+    // ── Identity Service (:9999) ─────────────────────────────────────────────
+    IDENTITY_SERVICE_URL: z.string().default("http://localhost:9999"),
+
 
 
     // ── Webhook ───────────────────────────────────────────────────────────────
@@ -419,6 +422,9 @@ export const envConfig = {
     port: _env.REPORTING_PORT,
     standalone: _env.REPORTING_SERVICE_STANDALONE === "true",
     serviceUrl: _env.REPORTING_SERVICE_URL,
+  },
+  identity: {
+    serviceUrl: _env.IDENTITY_SERVICE_URL,
   },
   minio: {
     endpoint: _env.PPE_MINIO_ENDPOINT,

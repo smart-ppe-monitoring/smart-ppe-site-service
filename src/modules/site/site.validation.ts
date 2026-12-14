@@ -329,4 +329,10 @@ export const createRestrictedAreaDirectSchema = createRestrictedAreaSchema.exten
   siteId: uuidSchema,
 });
 
+export const checkSiteIdsExistsSchema = z.object({
+  siteIds: z
+    .array(uuidSchema)
+    .max(100, "Tối đa 100 công trường trong một lần kiểm tra"),
+});
+
 

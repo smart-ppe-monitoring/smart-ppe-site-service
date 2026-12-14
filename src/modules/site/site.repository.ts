@@ -745,6 +745,16 @@ export class SiteRepository implements CameraSyncOutboxStore {
     });
   }
 
+  async findExistingSiteIds(siteIds: string[]): Promise<string[]> {
+    const uniqueIds = Array.from(new Set(siteIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return [];
+    const rows = await this.db.site.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
   async checkDatabaseHealth(): Promise<boolean> {
     try {
       await this.db.$queryRaw`SELECT 1`;
