@@ -417,6 +417,22 @@ export class SiteController {
       next(error);
     }
   };
+
+  getInternalCatalog = async (
+    _req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const data = await this.service.getInternalSiteCatalog();
+      res.json({
+        success: true,
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
 }
 
 export const siteController = new SiteController();

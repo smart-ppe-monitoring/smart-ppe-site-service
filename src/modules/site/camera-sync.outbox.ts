@@ -61,6 +61,7 @@ const MAX_BACKOFF_MS = 60 * 60 * 1000;
 export class CameraSyncOutboxRelay {
   private timer: NodeJS.Timeout | null = null;
   private running = false;
+  private activeRelayPromise: Promise<unknown> | null = null;
   private readonly options: CameraSyncRelayOptions;
 
   constructor(
@@ -143,7 +144,7 @@ export class CameraSyncOutboxRelay {
     this.timer = setInterval(() => {
       if (this.running) return;
       this.running = true;
-      this.relayPending()
+      const promise = this.relayPending()
         .catch((err: unknown) =>
           console.warn(
             "[CameraSyncOutbox] Relay tick failed:",
@@ -152,13 +153,21 @@ export class CameraSyncOutboxRelay {
         )
         .finally(() => {
           this.running = false;
+          this.activeRelayPromise = null;
         });
+      this.activeRelayPromise = promise;
     }, intervalMs);
     this.timer.unref();
   }
 
-  stop(): void {
+  async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.activeRelayPromise) {
+      await Promise.race([
+        this.activeRelayPromise.catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+    }
   }
 }

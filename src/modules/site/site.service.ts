@@ -422,6 +422,10 @@ export class SiteService {
     };
   }
 
+  async getInternalSiteCatalog() {
+    return this.repository.findActiveSiteCatalog();
+  }
+
   async archiveSite(id: string, user?: UserContext) {
     this.assertSiteAccess(id, user);
     const site = await this.findSiteById(id, user);

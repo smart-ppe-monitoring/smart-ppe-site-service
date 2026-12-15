@@ -1,12 +1,18 @@
 import { Request, Response, NextFunction } from "express";
 import { AppError } from "../common/errors/app-error";
 import { ERROR_CODE } from "../common/errors/error-code";
-import { ROLES } from "../common/constants/role.constant";
 import { getSharedRateLimitRedisClient } from "./rate-limit.middleware";
+import {
+  SharedMaintenanceState,
+  evaluateMaintenanceRequest,
+  extractMaintenanceClientIp,
+  parseSharedMaintenancePayload,
+} from "../common/helpers/maintenance-guard.helper";
 
 export interface MaintenanceGuardOptions {
   isMaintenanceMode?: boolean | (() => boolean | Promise<boolean>);
   exemptPaths?: (string | RegExp)[];
+  redisClient?: { get: (key: string) => Promise<string | null> } | null;
 }
 
 const DEFAULT_EXEMPT_PATHS: (string | RegExp)[] = [
@@ -18,10 +24,43 @@ const DEFAULT_EXEMPT_PATHS: (string | RegExp)[] = [
   /^\/api\/v1\/sites\/openapi\.json/,
 ];
 
+async function resolveMaintenanceState(
+  options?: MaintenanceGuardOptions,
+): Promise<SharedMaintenanceState | null> {
+  if (typeof options?.isMaintenanceMode === "function") {
+    const active = await options.isMaintenanceMode();
+    return active ? { enabled: true, status: "MAINTENANCE" } : null;
+  }
+  if (typeof options?.isMaintenanceMode === "boolean") {
+    return options.isMaintenanceMode
+      ? { enabled: true, status: "MAINTENANCE" }
+      : null;
+  }
+  if (
+    process.env.MAINTENANCE_MODE === "true" ||
+    process.env.MAINTENANCE_ENABLED === "true"
+  ) {
+    return { enabled: true, status: "MAINTENANCE" };
+  }
+
+  const redis =
+    options?.redisClient !== undefined
+      ? options.redisClient
+      : getSharedRateLimitRedisClient();
+  if (!redis) return null;
+
+  try {
+    const raw = await redis.get("system:maintenance");
+    return parseSharedMaintenancePayload(raw);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * SEC-30: Maintenance Guard Middleware
- * Chặn các yêu cầu truy cập khi hệ thống đang ở trạng thái bảo trì (HTTP 503 SYSTEM_MAINTENANCE)
- * Miễn trừ cho các endpoint giám sát sức khỏe và người dùng có vai trò ADMIN (không qua API Key) hoặc quyền MAINTENANCE_BYPASS.
+ * Supports ONLINE, MAINTENANCE (full block), and READ_ONLY (GET/HEAD/OPTIONS allowed)
+ * plus dynamic bypassRoles, bypassPermissions (including API Key F-12 intersection), and bypassIps.
  */
 export function maintenanceGuard(options?: MaintenanceGuardOptions) {
   const exemptPaths = options?.exemptPaths ?? DEFAULT_EXEMPT_PATHS;
@@ -32,75 +71,36 @@ export function maintenanceGuard(options?: MaintenanceGuardOptions) {
     next: NextFunction,
   ): Promise<void> => {
     try {
-      let isMaintenance = false;
-
-      // 1. Kiểm tra cấu hình override hoặc inject từ options (dành cho testing)
-      if (typeof options?.isMaintenanceMode === "function") {
-        isMaintenance = await options.isMaintenanceMode();
-      } else if (typeof options?.isMaintenanceMode === "boolean") {
-        isMaintenance = options.isMaintenanceMode;
-      } else if (
-        process.env.MAINTENANCE_MODE === "true" ||
-        process.env.MAINTENANCE_ENABLED === "true"
-      ) {
-        // 2. Kiểm tra qua biến môi trường
-        isMaintenance = true;
-      } else {
-        // 3. Kiểm tra qua Redis cache nếu khả dụng
-        const redis = getSharedRateLimitRedisClient();
-        if (redis) {
-          try {
-            const raw = await redis.get("system:maintenance");
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (parsed?.enabled === true || parsed?.status === "MAINTENANCE") {
-                isMaintenance = true;
-              }
-            }
-          } catch {
-            // Lỗi đọc Redis không chặn luồng thông thường
-          }
-        }
-      }
-
-      if (!isMaintenance) {
+      const state = await resolveMaintenanceState(options);
+      if (!state || (!state.enabled && state.status === "ONLINE")) {
         return next();
       }
 
-      // Kiểm tra xem route hiện tại có thuộc danh sách miễn trừ không
       const path = req.originalUrl || req.url || req.path || "";
-      const isExempt = exemptPaths.some((pattern) => {
-        if (typeof pattern === "string") {
-          return path.startsWith(pattern) || path === pattern;
-        }
-        return pattern.test(path);
-      });
-
+      const isExempt = exemptPaths.some((pattern) =>
+        typeof pattern === "string"
+          ? path.startsWith(pattern) || path === pattern
+          : pattern.test(path),
+      );
       if (isExempt) {
         return next();
       }
 
-      // Kiểm tra quyền Admin (chỉ áp dụng cho User JWT trực tiếp, không bypass qua API Key) / Maintenance Bypass
-      const hasPermissionBypass = (perm: string): boolean =>
-        Boolean(req.user?.permissions?.includes(perm)) &&
-        (!req.apiKey || Boolean(req.apiKey.permissions?.includes(perm)));
+      const evaluation = evaluateMaintenanceRequest(state, {
+        method: req.method,
+        clientIp: extractMaintenanceClientIp(req),
+        user: req.user,
+        apiKey: (req as any).apiKey,
+      });
 
-      const isAdminBypass =
-        !req.apiKey &&
-        (req.user?.role === ROLES.ADMIN || req.user?.role === "ADMIN");
-
-      const isAllowed =
-        isAdminBypass ||
-        hasPermissionBypass("MAINTENANCE_BYPASS") ||
-        hasPermissionBypass("MAINTENANCE_MANAGE");
-
-      if (isAllowed) {
+      if (!evaluation.blocked) {
         return next();
       }
 
       next(
         new AppError(
-          "Hệ thống đang được bảo trì để nâng cấp dịch vụ. Vui lòng quay lại sau.",
+          state.message ||
+            "Hệ thống đang được bảo trì để nâng cấp dịch vụ. Vui lòng quay lại sau.",
           503,
           ERROR_CODE.SYSTEM_MAINTENANCE,
         ),

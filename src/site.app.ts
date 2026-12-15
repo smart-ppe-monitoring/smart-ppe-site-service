@@ -175,7 +175,9 @@ const healthHandler = async (_req: express.Request, res: express.Response) => {
     checks: {
       database: dbStatus,
       redis: redisStatus,
-      ...(outboxPending !== null ? { cameraSyncOutboxPending: outboxPending } : {}),
+      ...(envConfig.nodeEnv !== "production" && outboxPending !== null
+        ? { cameraSyncOutboxPending: outboxPending }
+        : {}),
     },
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),

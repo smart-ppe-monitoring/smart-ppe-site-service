@@ -98,7 +98,7 @@ export async function handleSiteShutdown(signal: string): Promise<void> {
     });
 
     // 3. Disconnect Redis Pub/Sub & database client
-    cameraSyncRelay.stop();
+    await cameraSyncRelay.stop().catch(() => {});
     await safetyRuleCacheService.closePubSub().catch(() => {});
     await closeSharedRateLimitRedisClient().catch(() => {});
     await sitePrisma.$disconnect().catch((err: any) => {

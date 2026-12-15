@@ -552,7 +552,29 @@ export class SiteRepository implements CameraSyncOutboxStore {
   }
 
   async findDueCameraSyncEvents(limit: number, now: Date): Promise<CameraSyncOutboxRow[]> {
-    return (this.db as any).cameraSyncOutbox.findMany({
+    const db = this.db as any;
+    if (typeof db.$queryRaw === "function") {
+      return db.$queryRaw`
+        UPDATE camera_sync_outbox
+        SET next_attempt_at = NOW() + INTERVAL '5 minutes', updated_at = NOW()
+        WHERE id IN (
+          SELECT id FROM camera_sync_outbox
+          WHERE status = ${CAMERA_SYNC_STATUS.PENDING}
+            AND next_attempt_at <= ${now}
+          ORDER BY created_at ASC
+          LIMIT ${limit}
+          FOR UPDATE SKIP LOCKED
+        )
+        RETURNING
+          id,
+          event_type AS "eventType",
+          aggregate_id AS "aggregateId",
+          payload,
+          attempts
+      `;
+    }
+
+    return db.cameraSyncOutbox.findMany({
       where: { status: CAMERA_SYNC_STATUS.PENDING, nextAttemptAt: { lte: now } },
       orderBy: { createdAt: "asc" },
       take: limit,
@@ -753,6 +775,17 @@ export class SiteRepository implements CameraSyncOutboxStore {
       select: { id: true },
     });
     return rows.map((row) => row.id);
+  }
+
+  async findActiveSiteCatalog(): Promise<
+    Array<{ id: string; code: string; name: string }>
+  > {
+    return this.db.site.findMany({
+      where: { status: { not: "ARCHIVED" } },
+      select: { id: true, code: true, name: true },
+      orderBy: { createdAt: "asc" },
+      take: 500,
+    });
   }
 
   async checkDatabaseHealth(): Promise<boolean> {

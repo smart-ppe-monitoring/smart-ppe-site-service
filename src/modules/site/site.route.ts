@@ -37,6 +37,12 @@ siteInternalRouter.post(
   siteController.checkSitesExist,
 );
 
+siteInternalRouter.get(
+  "/catalog",
+  requireInternalServiceToken,
+  siteController.getInternalCatalog,
+);
+
 // ── Site Routes (/api/v1/sites) ──────────────────────────────────────────────
 export const siteRouter = Router();
 
