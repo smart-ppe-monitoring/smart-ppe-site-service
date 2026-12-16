@@ -63,6 +63,18 @@ export function errorMiddleware(
   }
 
   if (
+    (error as any)?.type === "entity.too.large" ||
+    (error as any)?.status === 413
+  ) {
+    res.status(413).json({
+      success: false,
+      message: "Request payload too large",
+      code: ERROR_CODE.VALIDATION_ERROR,
+    });
+    return;
+  }
+
+  if (
     error instanceof SyntaxError &&
     "status" in error &&
     (error as any).status === 400

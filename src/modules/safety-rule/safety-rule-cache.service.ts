@@ -215,11 +215,25 @@ export class SafetyRuleCacheService {
 
   private setupSubscriber(subscriber: any): void {
     if (!subscriber) return;
-    try {
-      if (typeof subscriber.subscribe === "function") {
-        subscriber.subscribe(SAFETY_RULE_CACHE_PUBSUB_CHANNEL);
+    const subscribeSafely = () => {
+      try {
+        if (typeof subscriber.subscribe === "function") {
+          const maybePromise = subscriber.subscribe(SAFETY_RULE_CACHE_PUBSUB_CHANNEL);
+          if (maybePromise && typeof maybePromise.catch === "function") {
+            maybePromise.catch(() => {});
+          }
+        }
+      } catch {
+        // Ignore subscriber errors during disconnect
       }
+    };
+
+    try {
+      subscribeSafely();
       if (typeof subscriber.on === "function") {
+        subscriber.on("ready", () => {
+          subscribeSafely();
+        });
         subscriber.on("message", (channel: string, message: string) => {
           if (channel === SAFETY_RULE_CACHE_PUBSUB_CHANNEL) {
             this.handleRemoteInvalidation(message);

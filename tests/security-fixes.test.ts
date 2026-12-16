@@ -879,7 +879,7 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
   describe("SEC-08: PRODUCTION-JWT-PRIVATE-KEY-LEAKAGE-REQUIREMENT", () => {
     const baseProdEnv = {
       NODE_ENV: "production",
-      SITE_DATABASE_URL: "postgresql://site_user:pass@localhost:5433/site_db",
+      SITE_DATABASE_URL: "postgresql://site_user:pass@ppe-postgres:5432/site_db",
       JWT_ALGORITHM: "RS256",
       JWT_ACCESS_SECRET: "a".repeat(32),
       JWT_REFRESH_SECRET: "b".repeat(32),
@@ -2500,9 +2500,10 @@ describe("Security Patches Regression Suite (SEC-01, SEC-02, SEC-03)", () => {
 
     it("UUID_REGEX pattern must enforce strict 8-4-4-4-12 group format", () => {
       assert.equal(
-        UUID_REGEX.source,
-        "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+        UUID_REGEX.source.toLowerCase(),
+        "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
       );
+      assert.equal(UUID_REGEX.ignoreCase, true);
     });
   });
 

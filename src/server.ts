@@ -23,13 +23,18 @@ import { CameraSyncOutboxRelay } from "./modules/site/camera-sync.outbox";
 const PORT = envConfig.site.port;
 const cameraSyncRelay = new CameraSyncOutboxRelay(siteRepository);
 
-if (envConfig.redis.enabled && process.env.NODE_ENV !== "test") {
+const isTestEnv =
+  process.env.NODE_ENV === "test" ||
+  Boolean(process.env.NODE_TEST_CONTEXT) ||
+  process.env.npm_lifecycle_event === "test";
+
+if (envConfig.redis.enabled && !isTestEnv) {
   const pubSubSubscriber = new IORedis({
     host: envConfig.redis.host,
     port: envConfig.redis.port,
     password: envConfig.redis.password,
     lazyConnect: true,
-    maxRetriesPerRequest: 1,
+    maxRetriesPerRequest: null,
     retryStrategy: (times) => Math.min(times * 200, 5000),
   });
   pubSubSubscriber.on("error", () => {});
@@ -49,21 +54,24 @@ if (envConfig.redis.enabled && process.env.NODE_ENV !== "test") {
  * 2. Tương tác trực tiếp với cơ sở dữ liệu ppe_site_db
  * 3. Hoạt động sau Traefik reverse proxy hoặc Standalone
  */
-export const server = siteApp.listen(PORT, () => {
-  console.log(
-    `[Site Service] Running on http://localhost:${PORT} in ${envConfig.nodeEnv} mode`,
-  );
-  console.log(
-    `[Site Service] ✅ Listening for sites, zones and restricted areas on port ${PORT}`,
-  );
-  if (process.env.NODE_ENV !== "test") {
-    cameraSyncRelay.start();
-  }
-});
+export const server = isTestEnv
+  ? null
+  : siteApp.listen(PORT, () => {
+      console.log(
+        `[Site Service] Running on http://localhost:${PORT} in ${envConfig.nodeEnv} mode`,
+      );
+      console.log(
+        `[Site Service] ✅ Listening for sites, zones and restricted areas on port ${PORT}`,
+      );
+      cameraSyncRelay.start();
+    });
 
 let isShuttingDown = false;
 
-export async function handleSiteShutdown(signal: string): Promise<void> {
+export async function handleSiteShutdown(
+  signal: string,
+  exitCode: number = 0,
+): Promise<void> {
   if (isShuttingDown) return;
   isShuttingDown = true;
 
@@ -81,21 +89,23 @@ export async function handleSiteShutdown(signal: string): Promise<void> {
 
   try {
     // 1. Close idle HTTP connections
-    if (typeof server.closeIdleConnections === "function") {
+    if (server && typeof server.closeIdleConnections === "function") {
       server.closeIdleConnections();
     }
 
     // 2. Stop accepting new HTTP requests
-    await new Promise<void>((resolve) => {
-      server.close((err) => {
-        if (err) {
-          console.error("[Site Service] Error closing HTTP server:", err);
-        } else {
-          console.log("[Site Service] Closed HTTP server successfully.");
-        }
-        resolve();
+    if (server) {
+      await new Promise<void>((resolve) => {
+        server.close((err) => {
+          if (err) {
+            console.error("[Site Service] Error closing HTTP server:", err);
+          } else {
+            console.log("[Site Service] Closed HTTP server successfully.");
+          }
+          resolve();
+        });
       });
-    });
+    }
 
     // 3. Disconnect Redis Pub/Sub & database client
     await cameraSyncRelay.stop().catch(() => {});
@@ -108,23 +118,27 @@ export async function handleSiteShutdown(signal: string): Promise<void> {
 
     clearTimeout(forceExitTimer);
     console.log("[Site Service] Graceful shutdown completed.");
-    process.exit(0);
+    if (!isTestEnv) {
+      process.exit(exitCode);
+    }
   } catch (error) {
     console.error("[Site Service] Error during graceful shutdown:", error);
     clearTimeout(forceExitTimer);
-    process.exit(1);
+    if (!isTestEnv) {
+      process.exit(1);
+    }
   }
 }
 
-process.on("SIGTERM", () => void handleSiteShutdown("SIGTERM"));
-process.on("SIGINT", () => void handleSiteShutdown("SIGINT"));
+process.on("SIGTERM", () => void handleSiteShutdown("SIGTERM", 0));
+process.on("SIGINT", () => void handleSiteShutdown("SIGINT", 0));
 
 process.on("unhandledRejection", (reason) => {
   console.error("[Site Service] Unhandled Promise Rejection:", reason);
-  void handleSiteShutdown("unhandledRejection");
+  void handleSiteShutdown("unhandledRejection", 1);
 });
 
 process.on("uncaughtException", (error) => {
   console.error("[Site Service] Uncaught Exception:", error);
-  void handleSiteShutdown("uncaughtException");
+  void handleSiteShutdown("uncaughtException", 1);
 });

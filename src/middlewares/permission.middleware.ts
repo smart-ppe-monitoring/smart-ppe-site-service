@@ -11,7 +11,7 @@ export function resolveSatellitePermissions(req: Request): Set<string> {
 
   let userPermissions = new Set<string>();
 
-  if (Array.isArray(req.user.permissions) && req.user.permissions.length > 0) {
+  if (Array.isArray(req.user.permissions)) {
     userPermissions = new Set(req.user.permissions);
   } else if (req.user.role === ROLES.ADMIN || req.user.role === "ADMIN") {
     userPermissions = new Set(Object.values(PERMISSIONS));

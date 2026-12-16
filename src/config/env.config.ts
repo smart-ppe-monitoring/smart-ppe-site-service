@@ -260,6 +260,18 @@ export const envSchema = z
         "INTERNAL_SERVICE_TOKEN bắt buộc phải được cấu hình (>= 32 ký tự và không dùng giá trị mẫu) trong môi trường production",
       path: ["INTERNAL_SERVICE_TOKEN"],
     },
+  )
+  .refine(
+    (env) => {
+      if (env.NODE_ENV !== "production") return true;
+      const dbUrl = (env.SITE_DATABASE_URL || "").toLowerCase();
+      return !dbUrl.includes("localhost") && !dbUrl.includes("127.0.0.1");
+    },
+    {
+      message:
+        "SITE_DATABASE_URL không được trỏ tới localhost/127.0.0.1 trong môi trường production",
+      path: ["SITE_DATABASE_URL"],
+    },
   );
 
 const _parsed = envSchema.safeParse(process.env);

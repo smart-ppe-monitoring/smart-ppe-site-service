@@ -7,7 +7,12 @@ import { JWT_PURPOSE, JWT_ALGORITHM } from "../common/constants/jwt.constant";
 import { hashApiKey } from "../common/helpers/crypto.helper";
 import { defaultJwksResolver } from "../common/helpers/jwks.helper";
 import { getSharedRateLimitRedisClient } from "./rate-limit.middleware";
-import { isTokenRevoked } from "../common/helpers/token-revocation.helper";
+import {
+  isTokenRevoked,
+  registerRevocationRedisProvider,
+} from "../common/helpers/token-revocation.helper";
+
+registerRevocationRedisProvider(getSharedRateLimitRedisClient);
 
 async function verifyRs256TokenWithJwks(
   token: string,
@@ -22,7 +27,12 @@ async function verifyRs256TokenWithJwks(
         algorithms: [JWT_ALGORITHM.RS256],
       });
     } catch (err) {
-      if (!kid || !jwksUri) {
+      if (
+        !kid ||
+        !jwksUri ||
+        err instanceof jwt.TokenExpiredError ||
+        err instanceof jwt.NotBeforeError
+      ) {
         throw err;
       }
     }
@@ -47,14 +57,12 @@ async function verifyRs256TokenWithJwks(
 }
 
 export function extractTokenFromRequest(req: Request): string | undefined {
-  let token = req.cookies?.accessToken;
-  if (!token) {
-    const authHeader = req.headers?.authorization;
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.split(" ")[1];
-    }
+  const authHeader = req.headers?.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
   }
-  return token;
+  return req.cookies?.accessToken;
 }
 
 export type ApiKeyResolver = (key: string) => Promise<{
@@ -99,7 +107,7 @@ export async function authMiddleware(
   next: NextFunction,
 ): Promise<void> {
   // SEC-23: Completely disallow query parameter tokens on all endpoints to prevent proxy log leakage
-  if (req.query?.token || req.query?.ticket) {
+  if (req.query?.token || req.query?.ticket || req.query?.access_token) {
     next(
       new AppError(
         "Không được phép truyền token xác thực qua query string",
@@ -146,8 +154,37 @@ export async function authMiddleware(
           );
           if (payload && typeof payload === "object") {
             assertValidAccessTokenClaims(payload);
+            const hasApiKeyClaim = Boolean(
+              payload.apiKeyId || payload.keyId || payload.type === "API_KEY",
+            );
+            if (!hasApiKeyClaim) {
+              throw new AppError(
+                "Token không phải API Key hợp lệ",
+                401,
+                ERROR_CODE.UNAUTHORIZED,
+              );
+            }
+            const apiKeyUserId = payload.id || payload.sub;
+            if (
+              await isTokenRevoked(
+                {
+                  userId: apiKeyUserId,
+                  roleId: payload.roleId,
+                  iat: payload.iat,
+                },
+                getSharedRateLimitRedisClient(),
+              )
+            ) {
+              return next(
+                new AppError(
+                  "Phiên đăng nhập hoặc quyền hạn đã bị thu hồi",
+                  401,
+                  ERROR_CODE.TOKEN_REVOKED,
+                ),
+              );
+            }
             req.user = {
-              id: payload.id || payload.sub,
+              id: apiKeyUserId,
               email: payload.email || "",
               role: payload.role || "API_CLIENT",
               roleId: payload.roleId,
@@ -157,7 +194,9 @@ export async function authMiddleware(
                 : payload.siteId
                   ? [payload.siteId]
                   : [],
-              permissions: Array.isArray(payload.permissions) ? payload.permissions : [],
+              permissions: Array.isArray(payload.permissions)
+                ? payload.permissions
+                : undefined,
             };
             req.apiKey = {
               id: payload.apiKeyId || payload.keyId || payload.sub || "api-key-jwt",
@@ -295,11 +334,14 @@ export async function authMiddleware(
     // Immediate Redis revocation check (fail-open if Redis unavailable)
     const userId = payload.id || payload.sub;
     if (
-      await isTokenRevoked({
-        userId,
-        roleId: payload.roleId,
-        iat: payload.iat,
-      })
+      await isTokenRevoked(
+        {
+          userId,
+          roleId: payload.roleId,
+          iat: payload.iat,
+        },
+        getSharedRateLimitRedisClient(),
+      )
     ) {
       next(
         new AppError(
@@ -323,7 +365,7 @@ export async function authMiddleware(
         : payload.siteId
           ? [payload.siteId]
           : [],
-      permissions: Array.isArray(payload.permissions) ? payload.permissions : [],
+      permissions: Array.isArray(payload.permissions) ? payload.permissions : undefined,
     };
 
     next();
