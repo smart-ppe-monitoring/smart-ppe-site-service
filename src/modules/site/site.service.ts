@@ -579,6 +579,8 @@ export class SiteService {
         confirmationDuration: DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
         vestConfirmationDuration:
           DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
+        restrictedAreaConfirmationDuration:
+          DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration,
         cooldownDuration: DEFAULT_SAFETY_CONFIG.cooldownDuration,
         enableNoHelmet: DEFAULT_SAFETY_CONFIG.enableNoHelmet,
         enableNoVest: DEFAULT_SAFETY_CONFIG.enableNoVest,

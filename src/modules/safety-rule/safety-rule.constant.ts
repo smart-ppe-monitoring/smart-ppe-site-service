@@ -3,6 +3,7 @@ export const DEFAULT_SAFETY_CONFIG = {
   helmetConfirmationDuration: 2, // 2 seconds (Helmet)
   confirmationDuration: 2, // Backward-compatible alias for Helmet
   vestConfirmationDuration: 4, // 4 seconds (Vest)
+  restrictedAreaConfirmationDuration: 2, // 2 seconds (Restricted Area) — chỉ là default cho site mới; runtime thiếu trường fallback theo Mũ
   cooldownDuration: 30, // 30 seconds
   enableNoHelmet: true,
   enableNoVest: true,

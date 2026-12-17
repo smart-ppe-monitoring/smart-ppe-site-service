@@ -70,6 +70,17 @@ export const updateSiteSafetyConfigSchema = z
         `Thời gian xác nhận áo phản quang tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
       )
       .optional(),
+    restrictedAreaConfirmationDuration: z
+      .number()
+      .min(
+        SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION,
+        `Thời gian xác nhận vùng cấm tối thiểu là ${SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION} giây`,
+      )
+      .max(
+        SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
+        `Thời gian xác nhận vùng cấm tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
+      )
+      .optional(),
     cooldownDuration: z
       .number()
       .int()
@@ -150,6 +161,18 @@ export const updateCameraSafetyConfigSchema = z
       .max(
         SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
         `Thời gian xác nhận áo phản quang tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
+      )
+      .nullable()
+      .optional(),
+    restrictedAreaConfirmationDuration: z
+      .number()
+      .min(
+        SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION,
+        `Thời gian xác nhận vùng cấm tối thiểu là ${SAFETY_RULE_LIMITS.MIN_CONFIRMATION_DURATION} giây`,
+      )
+      .max(
+        SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION,
+        `Thời gian xác nhận vùng cấm tối đa là ${SAFETY_RULE_LIMITS.MAX_CONFIRMATION_DURATION} giây`,
       )
       .nullable()
       .optional(),

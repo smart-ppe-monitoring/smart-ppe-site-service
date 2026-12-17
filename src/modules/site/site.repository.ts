@@ -58,6 +58,12 @@ export class SiteRepository implements CameraSyncOutboxStore {
       config.vestConfirmationDuration !== null
         ? Number(config.vestConfirmationDuration)
         : DEFAULT_SAFETY_CONFIG.vestConfirmationDuration;
+    // Thiếu trường vùng cấm (bản ghi cũ) -> fallback theo thời gian xác nhận Mũ đang hiệu lực
+    const restrictedAreaDuration =
+      config.restrictedAreaConfirmationDuration !== undefined &&
+      config.restrictedAreaConfirmationDuration !== null
+        ? Number(config.restrictedAreaConfirmationDuration)
+        : helmetDuration;
 
     return {
       ...config,
@@ -69,6 +75,7 @@ export class SiteRepository implements CameraSyncOutboxStore {
       helmetConfirmationDuration: helmetDuration,
       confirmationDuration: helmetDuration,
       vestConfirmationDuration: vestDuration,
+      restrictedAreaConfirmationDuration: restrictedAreaDuration,
     };
   }
 
@@ -138,6 +145,8 @@ export class SiteRepository implements CameraSyncOutboxStore {
                 DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
               vestConfirmationDuration:
                 DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
+              restrictedAreaConfirmationDuration:
+                DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration,
               cooldownDuration: DEFAULT_SAFETY_CONFIG.cooldownDuration,
               enableNoHelmet: DEFAULT_SAFETY_CONFIG.enableNoHelmet,
               enableNoVest: DEFAULT_SAFETY_CONFIG.enableNoVest,
@@ -632,6 +641,11 @@ export class SiteRepository implements CameraSyncOutboxStore {
         vestConfirmationDuration:
           data.vestConfirmationDuration ??
           DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
+        // Payload cũ thiếu trường vùng cấm -> kế thừa thời gian xác nhận Mũ (giữ hành vi cũ)
+        restrictedAreaConfirmationDuration:
+          data.restrictedAreaConfirmationDuration ??
+          helmetConfirm ??
+          DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration,
         cooldownDuration:
           data.cooldownDuration ?? DEFAULT_SAFETY_CONFIG.cooldownDuration,
         enableNoHelmet:

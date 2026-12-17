@@ -94,6 +94,10 @@ export class SafetyRuleRepository {
         ...(data.vestConfirmationDuration !== undefined && {
           vestConfirmationDuration: data.vestConfirmationDuration,
         }),
+        ...(data.restrictedAreaConfirmationDuration !== undefined && {
+          restrictedAreaConfirmationDuration:
+            data.restrictedAreaConfirmationDuration,
+        }),
         ...(data.cooldownDuration !== undefined && {
           cooldownDuration: data.cooldownDuration,
         }),
@@ -120,6 +124,11 @@ export class SafetyRuleRepository {
         vestConfirmationDuration:
           data.vestConfirmationDuration ??
           DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
+        // Payload cũ thiếu trường vùng cấm -> kế thừa thời gian xác nhận Mũ (giữ hành vi cũ)
+        restrictedAreaConfirmationDuration:
+          data.restrictedAreaConfirmationDuration ??
+          helmetConfirm ??
+          DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration,
         cooldownDuration:
           data.cooldownDuration ?? DEFAULT_SAFETY_CONFIG.cooldownDuration,
         enableNoHelmet:
@@ -189,6 +198,10 @@ export class SafetyRuleRepository {
     if (data.vestConfirmationDuration !== undefined) {
       updateData.vestConfirmationDuration = data.vestConfirmationDuration;
     }
+    if (data.restrictedAreaConfirmationDuration !== undefined) {
+      updateData.restrictedAreaConfirmationDuration =
+        data.restrictedAreaConfirmationDuration;
+    }
     if (data.cooldownDuration !== undefined) {
       updateData.cooldownDuration = data.cooldownDuration;
     }
@@ -216,6 +229,8 @@ export class SafetyRuleRepository {
         confidenceThreshold: data.confidenceThreshold ?? null,
         helmetConfirmationDuration: helmetConfirm ?? null,
         vestConfirmationDuration: data.vestConfirmationDuration ?? null,
+        restrictedAreaConfirmationDuration:
+          data.restrictedAreaConfirmationDuration ?? null,
         cooldownDuration: data.cooldownDuration ?? null,
         enableNoHelmet: data.enableNoHelmet ?? null,
         enableNoVest: data.enableNoVest ?? null,

@@ -17,6 +17,7 @@ export interface RemoteCameraConfig {
   helmetConfirmationDuration?: number | null;
   confirmationDuration?: number | null;
   vestConfirmationDuration?: number | null;
+  restrictedAreaConfirmationDuration?: number | null;
   cooldownDuration?: number | null;
   enableNoHelmet?: boolean | null;
   enableNoVest?: boolean | null;

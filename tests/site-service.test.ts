@@ -43,6 +43,7 @@ describe("Task BE-04: PPE Site Management Service Suite", () => {
       assert.equal(DEFAULT_SAFETY_CONFIG.CONFIDENCE_THRESHOLD, 0.8);
       assert.equal(DEFAULT_SAFETY_CONFIG.HELMET_CONFIRMATION_DURATION, 2);
       assert.equal(DEFAULT_SAFETY_CONFIG.VEST_CONFIRMATION_DURATION, 4);
+      assert.equal(DEFAULT_SAFETY_CONFIG.RESTRICTED_AREA_CONFIRMATION_DURATION, 2);
       assert.equal(DEFAULT_SAFETY_CONFIG.CONFIRMATION_DURATION, 2);
       assert.equal(DEFAULT_SAFETY_CONFIG.COOLDOWN_DURATION, 30);
       assert.equal(DEFAULT_SAFETY_CONFIG.ENABLE_NO_HELMET, true);
@@ -318,6 +319,7 @@ describe("Task BE-04: PPE Site Management Service Suite", () => {
       assert.equal(config.confidenceThreshold, 0.8);
       assert.equal(config.helmetConfirmationDuration, 2);
       assert.equal(config.vestConfirmationDuration, 4);
+      assert.equal(config.restrictedAreaConfirmationDuration, 2);
       assert.equal(config.confirmationDuration, 2);
       assert.equal(config.enableNoHelmet, true);
     });

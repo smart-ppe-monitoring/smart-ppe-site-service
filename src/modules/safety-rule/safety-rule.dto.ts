@@ -5,6 +5,7 @@ export interface UpdateSiteSafetyConfigDto {
   helmetConfirmationDuration?: number;
   confirmationDuration?: number;
   vestConfirmationDuration?: number;
+  restrictedAreaConfirmationDuration?: number;
   cooldownDuration?: number;
   enableNoHelmet?: boolean;
   enableNoVest?: boolean;
@@ -17,6 +18,7 @@ export interface UpdateCameraSafetyConfigDto {
   helmetConfirmationDuration?: number | null;
   confirmationDuration?: number | null;
   vestConfirmationDuration?: number | null;
+  restrictedAreaConfirmationDuration?: number | null;
   cooldownDuration?: number | null;
   enableNoHelmet?: boolean | null;
   enableNoVest?: boolean | null;
@@ -60,6 +62,7 @@ export interface EffectiveSafetyConfigResultDto {
   helmetConfirmationDuration: number;
   confirmationDuration: number;
   vestConfirmationDuration: number;
+  restrictedAreaConfirmationDuration: number;
   cooldownDuration: number;
   rules: {
     enableNoHelmet: boolean;
@@ -83,6 +86,7 @@ export interface SiteSafetyConfigItemDto {
   helmetConfirmationDuration: number;
   confirmationDuration: number;
   vestConfirmationDuration: number;
+  restrictedAreaConfirmationDuration: number;
   cooldownDuration: number;
   enableNoHelmet: boolean;
   enableNoVest: boolean;
@@ -100,6 +104,7 @@ export interface CameraSafetyConfigItemDto {
   helmetConfirmationDuration: number | null;
   confirmationDuration: number | null;
   vestConfirmationDuration: number | null;
+  restrictedAreaConfirmationDuration: number | null;
   cooldownDuration: number | null;
   enableNoHelmet: boolean | null;
   enableNoVest: boolean | null;

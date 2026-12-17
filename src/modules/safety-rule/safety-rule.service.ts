@@ -124,6 +124,30 @@ export class SafetyRuleService {
     return null;
   }
 
+  /**
+   * Trích xuất thời gian xác nhận Vùng cấm.
+   * - Trường có mặt (kể cả null) -> dùng giá trị đó (null = kế thừa tầng trên).
+   * - Trường vắng mặt (bản ghi/payload/legacy remote cũ) -> fallback theo thời gian xác nhận Mũ
+   *   của chính bản ghi đó (giữ hành vi cũ khi vùng cấm dùng chung thời gian với Mũ).
+   */
+  private extractRestrictedAreaDuration(
+    record:
+      | {
+          restrictedAreaConfirmationDuration?: unknown;
+        }
+      | null
+      | undefined,
+    helmetFallback: number | null,
+  ): number | null {
+    if (!record) return null;
+    if (record.restrictedAreaConfirmationDuration !== undefined) {
+      return record.restrictedAreaConfirmationDuration !== null
+        ? Number(record.restrictedAreaConfirmationDuration)
+        : null;
+    }
+    return helmetFallback;
+  }
+
   // ── 1. System Default ──────────────────────────────────────────────────────
   getSystemDefault() {
     return {
@@ -132,6 +156,8 @@ export class SafetyRuleService {
         DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
       confirmationDuration: DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
       vestConfirmationDuration: DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
+      restrictedAreaConfirmationDuration:
+        DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration,
       cooldownDuration: DEFAULT_SAFETY_CONFIG.cooldownDuration,
       rules: {
         enableNoHelmet: DEFAULT_SAFETY_CONFIG.enableNoHelmet,
@@ -166,6 +192,8 @@ export class SafetyRuleService {
           DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
         vestConfirmationDuration:
           DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
+        restrictedAreaConfirmationDuration:
+          DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration,
         cooldownDuration: DEFAULT_SAFETY_CONFIG.cooldownDuration,
         enableNoHelmet: DEFAULT_SAFETY_CONFIG.enableNoHelmet,
         enableNoVest: DEFAULT_SAFETY_CONFIG.enableNoVest,
@@ -188,6 +216,9 @@ export class SafetyRuleService {
         config.vestConfirmationDuration !== undefined
           ? Number(config.vestConfirmationDuration)
           : DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
+      restrictedAreaConfirmationDuration:
+        this.extractRestrictedAreaDuration(config as any, helmetDuration) ??
+        helmetDuration,
       cooldownDuration: config.cooldownDuration,
       enableNoHelmet: config.enableNoHelmet,
       enableNoVest: config.enableNoVest,
@@ -286,6 +317,11 @@ export class SafetyRuleService {
         updated.vestConfirmationDuration !== undefined
           ? Number(updated.vestConfirmationDuration)
           : DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
+      restrictedAreaConfirmationDuration:
+        this.extractRestrictedAreaDuration(
+          updated as any,
+          updatedHelmetDuration,
+        ) ?? updatedHelmetDuration,
       cooldownDuration: updated.cooldownDuration,
       enableNoHelmet: updated.enableNoHelmet,
       enableNoVest: updated.enableNoVest,
@@ -324,6 +360,7 @@ export class SafetyRuleService {
           remote.helmetConfirmationDuration !== undefined ||
           remote.confirmationDuration !== undefined ||
           remote.vestConfirmationDuration !== undefined ||
+          remote.restrictedAreaConfirmationDuration !== undefined ||
           remote.enableNoHelmet !== undefined)
       ) {
         const remoteHelmetDuration = this.extractHelmetDuration(remote);
@@ -341,6 +378,11 @@ export class SafetyRuleService {
             remote.vestConfirmationDuration !== undefined
               ? Number(remote.vestConfirmationDuration)
               : null,
+          // Legacy remote thiếu trường vùng cấm -> dùng thời gian xác nhận Mũ của chính remote
+          restrictedAreaConfirmationDuration: this.extractRestrictedAreaDuration(
+            remote,
+            remoteHelmetDuration,
+          ),
           cooldownDuration: remote.cooldownDuration ?? null,
           enableNoHelmet: remote.enableNoHelmet ?? null,
           enableNoVest: remote.enableNoVest ?? null,
@@ -358,6 +400,7 @@ export class SafetyRuleService {
         helmetConfirmationDuration: null,
         confirmationDuration: null,
         vestConfirmationDuration: null,
+        restrictedAreaConfirmationDuration: null,
         cooldownDuration: null,
         enableNoHelmet: null,
         enableNoVest: null,
@@ -383,6 +426,10 @@ export class SafetyRuleService {
         config.vestConfirmationDuration !== undefined
           ? Number(config.vestConfirmationDuration)
           : null,
+      restrictedAreaConfirmationDuration: this.extractRestrictedAreaDuration(
+        config,
+        camHelmetDuration,
+      ),
       cooldownDuration: config.cooldownDuration ?? null,
       enableNoHelmet: config.enableNoHelmet ?? null,
       enableNoVest: config.enableNoVest ?? null,
@@ -490,6 +537,10 @@ export class SafetyRuleService {
         updated.vestConfirmationDuration !== undefined
           ? Number(updated.vestConfirmationDuration)
           : null,
+      restrictedAreaConfirmationDuration: this.extractRestrictedAreaDuration(
+        updated,
+        updatedCamHelmetDuration,
+      ),
       cooldownDuration: updated.cooldownDuration ?? null,
       enableNoHelmet: updated.enableNoHelmet ?? null,
       enableNoVest: updated.enableNoVest ?? null,
@@ -657,6 +708,14 @@ export class SafetyRuleService {
 
     const cameraHelmetDuration = this.extractHelmetDuration(cameraConfig);
     const siteHelmetDuration = this.extractHelmetDuration(siteConfig as any);
+    const cameraRestrictedAreaDuration = this.extractRestrictedAreaDuration(
+      cameraConfig,
+      cameraHelmetDuration,
+    );
+    const siteRestrictedAreaDuration = this.extractRestrictedAreaDuration(
+      siteConfig as any,
+      siteHelmetDuration,
+    );
 
     // Kiểm tra xem camera có trường override nào không
     if (
@@ -666,6 +725,7 @@ export class SafetyRuleService {
         cameraHelmetDuration !== null ||
         (cameraConfig.vestConfirmationDuration !== null &&
           cameraConfig.vestConfirmationDuration !== undefined) ||
+        cameraRestrictedAreaDuration !== null ||
         (cameraConfig.cooldownDuration !== null &&
           cameraConfig.cooldownDuration !== undefined) ||
         (cameraConfig.enableNoHelmet !== null &&
@@ -705,6 +765,11 @@ export class SafetyRuleService {
             siteConfig?.vestConfirmationDuration !== undefined
           ? Number(siteConfig.vestConfirmationDuration)
           : DEFAULT_SAFETY_CONFIG.vestConfirmationDuration;
+
+    const restrictedAreaConfirmationDuration =
+      cameraRestrictedAreaDuration ??
+      siteRestrictedAreaDuration ??
+      DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration;
 
     const cooldownDuration =
       cameraConfig?.cooldownDuration !== null &&
@@ -764,6 +829,7 @@ export class SafetyRuleService {
       helmetConfirmationDuration,
       confirmationDuration: helmetConfirmationDuration,
       vestConfirmationDuration,
+      restrictedAreaConfirmationDuration,
       cooldownDuration,
       rules: {
         enableNoHelmet,

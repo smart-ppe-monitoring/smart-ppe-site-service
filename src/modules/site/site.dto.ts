@@ -97,6 +97,7 @@ export interface UpdateSiteSafetyConfigDto {
   helmetConfirmationDuration?: number;
   confirmationDuration?: number;
   vestConfirmationDuration?: number;
+  restrictedAreaConfirmationDuration?: number;
   cooldownDuration?: number;
   enableNoHelmet?: boolean;
   enableNoVest?: boolean;

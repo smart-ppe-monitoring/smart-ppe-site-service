@@ -407,6 +407,7 @@ describe("Camera Safety Config & Contact Officers Suite", () => {
       assert.equal(defaults.helmetConfirmationDuration, 2);
       assert.equal(defaults.confirmationDuration, 2);
       assert.equal(defaults.vestConfirmationDuration, 4);
+      assert.equal(defaults.restrictedAreaConfirmationDuration, 2);
       assert.equal(defaults.source, CONFIG_RESOLUTION_SOURCE.SYSTEM_DEFAULT);
     });
 
