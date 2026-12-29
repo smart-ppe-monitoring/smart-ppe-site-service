@@ -3,10 +3,19 @@ import {
   siteIdParamSchema,
   cameraIdParamSchema,
   updateSiteSafetyConfigSchema,
+  updateZoneSafetyConfigSchema,
   updateCameraSafetyConfigSchema,
   effectiveSafetyConfigQuerySchema,
   invalidateCacheSchema,
 } from "./safety-rule.validation";
+import {
+  archiveRuleCatalogSchema,
+  catalogIdParamSchema,
+  createRuleCatalogSchema,
+  listRuleCatalogQuerySchema,
+  updateRuleCatalogSchema,
+  zoneIdParamSchema,
+} from "./rule-catalog.validation";
 import { z } from "zod";
 
 export function registerSafetyRuleOpenApi(): void {
@@ -223,6 +232,192 @@ export function registerSafetyRuleOpenApi(): void {
     responses: {
       200: {
         description: "Xóa bộ nhớ đệm thành công",
+        content: {
+          "application/json": {
+            schema: z.object({
+              success: z.boolean(),
+              message: z.string(),
+            }),
+          },
+        },
+      },
+    },
+  });
+
+  // 6. Dynamic Safety Rule Catalog (Phase 2)
+  openapiRegistry.register("CreateRuleCatalogRequest", createRuleCatalogSchema);
+  openapiRegistry.register("UpdateRuleCatalogRequest", updateRuleCatalogSchema);
+  openapiRegistry.register("ArchiveRuleCatalogRequest", archiveRuleCatalogSchema);
+  openapiRegistry.register("UpdateZoneSafetyConfigRequest", updateZoneSafetyConfigSchema);
+
+  openapiRegistry.registerPath({
+    method: "get",
+    path: "/safety-rules/catalog",
+    tags: ["Safety Rules & AI Thresholds"],
+    summary: "Lấy danh mục quy tắc an toàn động",
+    security: [{ BearerAuth: [] }],
+    request: { query: listRuleCatalogQuerySchema },
+    responses: {
+      200: {
+        description: "Danh sách quy tắc an toàn trong danh mục",
+        content: {
+          "application/json": {
+            schema: z.object({
+              success: z.boolean(),
+              data: z.array(z.record(z.unknown())),
+            }),
+          },
+        },
+      },
+    },
+  });
+
+  openapiRegistry.registerPath({
+    method: "post",
+    path: "/safety-rules/catalog",
+    tags: ["Safety Rules & AI Thresholds"],
+    summary: "Tạo quy tắc an toàn mới trong danh mục (ADMIN)",
+    security: [{ BearerAuth: [] }],
+    request: {
+      body: {
+        content: { "application/json": { schema: createRuleCatalogSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: "Tạo quy tắc thành công",
+        content: {
+          "application/json": {
+            schema: z.object({
+              success: z.boolean(),
+              message: z.string(),
+              data: z.record(z.unknown()),
+            }),
+          },
+        },
+      },
+    },
+  });
+
+  openapiRegistry.registerPath({
+    method: "patch",
+    path: "/safety-rules/catalog/{id}",
+    tags: ["Safety Rules & AI Thresholds"],
+    summary: "Cập nhật thông tin quy tắc trong danh mục (ADMIN)",
+    security: [{ BearerAuth: [] }],
+    request: {
+      params: catalogIdParamSchema,
+      body: {
+        content: { "application/json": { schema: updateRuleCatalogSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: "Cập nhật quy tắc thành công",
+        content: {
+          "application/json": {
+            schema: z.object({
+              success: z.boolean(),
+              message: z.string(),
+              data: z.record(z.unknown()),
+            }),
+          },
+        },
+      },
+    },
+  });
+
+  openapiRegistry.registerPath({
+    method: "patch",
+    path: "/safety-rules/catalog/{id}/archive",
+    tags: ["Safety Rules & AI Thresholds"],
+    summary: "Lưu trữ hoặc khôi phục quy tắc trong danh mục (ADMIN)",
+    security: [{ BearerAuth: [] }],
+    request: {
+      params: catalogIdParamSchema,
+      body: {
+        content: { "application/json": { schema: archiveRuleCatalogSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: "Cập nhật trạng thái lưu trữ thành công",
+        content: {
+          "application/json": {
+            schema: z.object({
+              success: z.boolean(),
+              message: z.string(),
+              data: z.record(z.unknown()),
+            }),
+          },
+        },
+      },
+    },
+  });
+
+  // 7. Zone Safety Config Overrides (3-Tier Policy)
+  openapiRegistry.registerPath({
+    method: "get",
+    path: "/safety-rules/zones/{zoneId}",
+    tags: ["Safety Rules & AI Thresholds"],
+    summary: "Lấy cấu hình ghi đè quy tắc an toàn cấp khu vực (Zone)",
+    security: [{ BearerAuth: [] }],
+    request: { params: zoneIdParamSchema },
+    responses: {
+      200: {
+        description: "Cấu hình khu vực",
+        content: {
+          "application/json": {
+            schema: z.object({
+              success: z.boolean(),
+              data: z.record(z.unknown()),
+            }),
+          },
+        },
+      },
+    },
+  });
+
+  openapiRegistry.registerPath({
+    method: "put",
+    path: "/safety-rules/zones/{zoneId}",
+    tags: ["Safety Rules & AI Thresholds"],
+    summary: "Cập nhật cấu hình ghi đè quy tắc an toàn cấp khu vực (Zone)",
+    security: [{ BearerAuth: [] }],
+    request: {
+      params: zoneIdParamSchema,
+      body: {
+        content: {
+          "application/json": { schema: updateZoneSafetyConfigSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: "Cập nhật cấu hình khu vực thành công",
+        content: {
+          "application/json": {
+            schema: z.object({
+              success: z.boolean(),
+              message: z.string(),
+              data: z.record(z.unknown()),
+            }),
+          },
+        },
+      },
+    },
+  });
+
+  openapiRegistry.registerPath({
+    method: "delete",
+    path: "/safety-rules/zones/{zoneId}",
+    tags: ["Safety Rules & AI Thresholds"],
+    summary: "Xóa cấu hình ghi đè cấp khu vực (quay về kế thừa từ Site)",
+    security: [{ BearerAuth: [] }],
+    request: { params: zoneIdParamSchema },
+    responses: {
+      200: {
+        description: "Xóa cấu hình khu vực thành công",
         content: {
           "application/json": {
             schema: z.object({

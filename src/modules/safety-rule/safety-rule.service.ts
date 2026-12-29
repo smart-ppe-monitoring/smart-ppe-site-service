@@ -16,17 +16,28 @@ import {
 } from "../../clients";
 import {
   UpdateSiteSafetyConfigDto,
+  UpdateZoneSafetyConfigDto,
   UpdateCameraSafetyConfigDto,
   EffectiveSafetyConfigQueryDto,
   EffectiveSafetyConfigResultDto,
   SiteSafetyConfigItemDto,
+  ZoneSafetyConfigItemDto,
   CameraSafetyConfigItemDto,
 } from "./safety-rule.dto";
+import {
+  RuleCatalogService,
+  ruleCatalogService,
+} from "./rule-catalog.service";
+import {
+  normalizeStoredRuleConfigs,
+  resolveEffectiveRuleConfigs,
+} from "./rule-config.helper";
 import {
   DEFAULT_SAFETY_CONFIG,
   CONFIG_RESOLUTION_SOURCE,
   ConfigResolutionSource,
 } from "./safety-rule.constant";
+import { RULE_CONFIG_SOURCE } from "../../common/constants/rule-catalog.constant";
 import { AUDIT_ACTION } from "../../common/constants/audit-log.constant";
 import { PERMISSIONS } from "../../common/constants/permission.constant";
 import { ROLES } from "../../common/constants/role.constant";
@@ -54,17 +65,20 @@ export class SafetyRuleService {
   private readonly cameraClient: CameraServiceClient;
   private readonly reportingClient: ReportingServiceClient;
   private readonly cache: SafetyRuleCacheService;
+  private readonly catalogService: RuleCatalogService;
 
   constructor(
     repository?: SafetyRuleRepository,
     cameraClient?: CameraServiceClient,
     reportingClient?: ReportingServiceClient,
     cache?: SafetyRuleCacheService,
+    catalogService?: RuleCatalogService,
   ) {
     this.repository = repository || safetyRuleRepository;
     this.cameraClient = cameraClient || cameraServiceClient;
     this.reportingClient = reportingClient || reportingServiceClient;
     this.cache = cache || safetyRuleCacheService;
+    this.catalogService = catalogService || ruleCatalogService;
   }
 
   private canManageAiModel(user?: SafetyRuleActorContext): boolean {
@@ -223,6 +237,8 @@ export class SafetyRuleService {
       enableNoHelmet: config.enableNoHelmet,
       enableNoVest: config.enableNoVest,
       enableRestrictedArea: config.enableRestrictedArea,
+      ruleConfigs: normalizeStoredRuleConfigs((config as any).ruleConfigs),
+      configVersion: Number((config as any).configVersion ?? 1),
       modelVersionId: config.modelVersionId,
       updatedBy: config.updatedBy,
       createdAt: config.createdAt.toISOString(),
@@ -287,6 +303,12 @@ export class SafetyRuleService {
 
     // Xóa cache liên quan đến site này
     this.cache.invalidateSite(siteId);
+    if (typeof (this.cache as any).publishRulesUpdated === "function") {
+      (this.cache as any).publishRulesUpdated({
+        siteId,
+        configVersion: Number((updated as any).configVersion ?? 1),
+      });
+    }
 
     // Ghi nhận Audit Log
     await this.repository.recordAuditLog({
@@ -326,11 +348,195 @@ export class SafetyRuleService {
       enableNoHelmet: updated.enableNoHelmet,
       enableNoVest: updated.enableNoVest,
       enableRestrictedArea: updated.enableRestrictedArea,
+      ruleConfigs: normalizeStoredRuleConfigs((updated as any).ruleConfigs),
+      configVersion: Number((updated as any).configVersion ?? 1),
       modelVersionId: updated.modelVersionId,
       updatedBy: updated.updatedBy,
       createdAt: updated.createdAt.toISOString(),
       updatedAt: updated.updatedAt.toISOString(),
     };
+  }
+
+  // ── 2b. Zone Safety Config Overrides (3-Tier Policy) ──────────────────────
+  async getZoneSafetyConfig(
+    zoneId: string,
+    user?: SafetyRuleActorContext,
+  ): Promise<ZoneSafetyConfigItemDto> {
+    const zone = await this.repository.findZoneById(zoneId);
+    if (!zone) {
+      throw new AppError("Không tìm thấy khu vực", 404, ERROR_CODE.NOT_FOUND);
+    }
+    this.assertSiteAccess(zone.siteId, user);
+
+    const config = await this.repository.findZoneSafetyConfig(zoneId);
+    if (!config) {
+      const nowIso = new Date().toISOString();
+      return {
+        id: "",
+        zoneId,
+        siteId: zone.siteId,
+        ruleConfigs: [],
+        configVersion: 1,
+        modelVersionId: null,
+        updatedBy: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+    }
+
+    return {
+      id: config.id,
+      zoneId: config.zoneId,
+      siteId: zone.siteId,
+      ruleConfigs: normalizeStoredRuleConfigs(config.ruleConfigs),
+      configVersion: Number(config.configVersion ?? 1),
+      modelVersionId: config.modelVersionId ?? null,
+      updatedBy: config.updatedBy ?? null,
+      createdAt: (config.createdAt instanceof Date
+        ? config.createdAt
+        : new Date(config.createdAt || Date.now())
+      ).toISOString(),
+      updatedAt: (config.updatedAt instanceof Date
+        ? config.updatedAt
+        : new Date(config.updatedAt || Date.now())
+      ).toISOString(),
+    };
+  }
+
+  async updateZoneSafetyConfig(
+    zoneId: string,
+    data: UpdateZoneSafetyConfigDto,
+    actorId?: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+    user?: SafetyRuleActorContext,
+    token?: string,
+  ): Promise<ZoneSafetyConfigItemDto> {
+    const zone = await this.repository.findZoneById(zoneId);
+    if (!zone) {
+      throw new AppError("Không tìm thấy khu vực", 404, ERROR_CODE.NOT_FOUND);
+    }
+    this.assertSiteAccess(zone.siteId, user);
+    const site = await this.repository.findSiteById(zone.siteId);
+    if (!site) {
+      throw new AppError("Không tìm thấy công trường", 404, ERROR_CODE.NOT_FOUND);
+    }
+    assertSiteActive(site);
+
+    if (data.modelVersionId !== undefined) {
+      const existingZoneCfg = await this.repository.findZoneSafetyConfig(zoneId);
+      const incomingModelId = data.modelVersionId ?? null;
+      const currentModelId = existingZoneCfg?.modelVersionId ?? null;
+      if (incomingModelId !== currentModelId && !this.canManageAiModel(user)) {
+        throw new AppError(
+          "Chỉ Quản trị viên mới có quyền thay đổi phiên bản mô hình AI",
+          403,
+          ERROR_CODE.FORBIDDEN,
+        );
+      }
+    }
+
+    if (data.modelVersionId) {
+      const modelVersion = await this.reportingClient.findActiveModelVersion(
+        data.modelVersionId,
+        token,
+      );
+      if (!modelVersion) {
+        throw new AppError(
+          "Không tìm thấy phiên bản mô hình AI được chỉ định",
+          404,
+          ERROR_CODE.NOT_FOUND,
+        );
+      }
+    }
+
+    const updated = await this.repository.upsertZoneSafetyConfig(
+      zoneId,
+      data,
+      actorId,
+    );
+
+    this.cache.invalidateSite(zone.siteId);
+    if (typeof (this.cache as any).publishRulesUpdated === "function") {
+      (this.cache as any).publishRulesUpdated({
+        siteId: zone.siteId,
+        zoneId,
+        configVersion: Number(updated?.configVersion ?? 1),
+      });
+    }
+
+    await this.repository.recordAuditLog({
+      actorId,
+      action: AUDIT_ACTION.UPDATE_PPE_SAFETY_CONFIG,
+      targetId: zoneId,
+      details: {
+        scope: "ZONE",
+        siteId: zone.siteId,
+        zoneName: zone.name,
+        zoneCode: zone.code,
+        changes: data,
+      },
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+    });
+
+    return {
+      id: updated.id,
+      zoneId: updated.zoneId,
+      siteId: zone.siteId,
+      ruleConfigs: normalizeStoredRuleConfigs(updated.ruleConfigs),
+      configVersion: Number(updated.configVersion ?? 1),
+      modelVersionId: updated.modelVersionId ?? null,
+      updatedBy: updated.updatedBy ?? null,
+      createdAt: (updated.createdAt instanceof Date
+        ? updated.createdAt
+        : new Date(updated.createdAt || Date.now())
+      ).toISOString(),
+      updatedAt: (updated.updatedAt instanceof Date
+        ? updated.updatedAt
+        : new Date(updated.updatedAt || Date.now())
+      ).toISOString(),
+    };
+  }
+
+  async deleteZoneSafetyConfig(
+    zoneId: string,
+    actorId?: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+    user?: SafetyRuleActorContext,
+  ): Promise<void> {
+    const zone = await this.repository.findZoneById(zoneId);
+    if (!zone) {
+      throw new AppError("Không tìm thấy khu vực", 404, ERROR_CODE.NOT_FOUND);
+    }
+    this.assertSiteAccess(zone.siteId, user);
+    const site = await this.repository.findSiteById(zone.siteId);
+    if (!site) {
+      throw new AppError("Không tìm thấy công trường", 404, ERROR_CODE.NOT_FOUND);
+    }
+    assertSiteActive(site);
+
+    await this.repository.deleteZoneSafetyConfig(zoneId);
+    this.cache.invalidateSite(zone.siteId);
+    if (typeof (this.cache as any).publishRulesUpdated === "function") {
+      (this.cache as any).publishRulesUpdated({
+        siteId: zone.siteId,
+        zoneId,
+      });
+    }
+
+    await this.repository.recordAuditLog({
+      actorId,
+      action: AUDIT_ACTION.UPDATE_PPE_SAFETY_CONFIG,
+      targetId: zoneId,
+      details: {
+        scope: "ZONE",
+        siteId: zone.siteId,
+        zoneName: zone.name,
+        message: "Đã xóa cấu hình override của khu vực, quay về kế thừa từ Site",
+      },
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+    });
   }
 
   // ── 3. Camera Safety Config Overrides ──────────────────────────────────────
@@ -434,6 +640,8 @@ export class SafetyRuleService {
       enableNoHelmet: config.enableNoHelmet ?? null,
       enableNoVest: config.enableNoVest ?? null,
       enableRestrictedArea: config.enableRestrictedArea ?? null,
+      ruleConfigs: normalizeStoredRuleConfigs((config as any).ruleConfigs),
+      configVersion: Number((config as any).configVersion ?? 1),
       modelVersionId: config.modelVersionId ?? null,
       createdAt: config.createdAt.toISOString(),
       updatedAt: config.updatedAt.toISOString(),
@@ -507,6 +715,14 @@ export class SafetyRuleService {
 
     // Xóa cache cho camera này
     this.cache.invalidateCamera(cameraId);
+    if (typeof (this.cache as any).publishRulesUpdated === "function") {
+      (this.cache as any).publishRulesUpdated({
+        siteId: camera.siteId,
+        zoneId: camera.zoneId ?? undefined,
+        cameraId,
+        configVersion: Number((updated as any).configVersion ?? 1),
+      });
+    }
 
     // Ghi nhận Audit Log
     await this.repository.recordAuditLog({
@@ -545,6 +761,8 @@ export class SafetyRuleService {
       enableNoHelmet: updated.enableNoHelmet ?? null,
       enableNoVest: updated.enableNoVest ?? null,
       enableRestrictedArea: updated.enableRestrictedArea ?? null,
+      ruleConfigs: normalizeStoredRuleConfigs((updated as any).ruleConfigs),
+      configVersion: Number((updated as any).configVersion ?? 1),
       modelVersionId: updated.modelVersionId ?? null,
       createdAt: (updated.createdAt instanceof Date ? updated.createdAt : new Date(updated.createdAt || Date.now())).toISOString(),
       updatedAt: (updated.updatedAt instanceof Date ? updated.updatedAt : new Date(updated.updatedAt || Date.now())).toISOString(),
@@ -604,9 +822,11 @@ export class SafetyRuleService {
 
     const cached = query.cameraId
       ? this.cache.getForCamera(query.cameraId)
-      : query.siteId
-        ? this.cache.get(`effective:site:${query.siteId}`)
-        : null;
+      : query.zoneId
+        ? this.cache.get(`effective:zone:${query.zoneId}`)
+        : query.siteId
+          ? this.cache.get(`effective:site:${query.siteId}`)
+          : null;
 
     if (cached) {
       if (query.siteId && cached.siteId !== query.siteId) {
@@ -623,6 +843,7 @@ export class SafetyRuleService {
     }
 
     let siteId = query.siteId;
+    let resolvedZoneId: string | null = query.zoneId ?? null;
     let camera: any = null;
     let cameraSafetyOverride: any = null;
     let cameraHardware: any = null;
@@ -685,6 +906,14 @@ export class SafetyRuleService {
       }
     }
 
+    if (!siteId && resolvedZoneId && typeof this.repository.findZoneById === "function") {
+      const zone = await this.repository.findZoneById(resolvedZoneId);
+      if (!zone) {
+        throw new AppError("Không tìm thấy khu vực", 404, ERROR_CODE.NOT_FOUND);
+      }
+      siteId = zone.siteId;
+    }
+
     if (!siteId) {
       throw new AppError(
         "Không xác định được công trường",
@@ -693,6 +922,10 @@ export class SafetyRuleService {
       );
     }
     this.assertSiteAccess(siteId, user);
+
+    if (!resolvedZoneId && camera?.zoneId) {
+      resolvedZoneId = camera.zoneId;
+    }
 
     const site = await this.repository.findSiteById(siteId);
     if (!site) {
@@ -703,8 +936,43 @@ export class SafetyRuleService {
       );
     }
 
-    const siteConfig = await this.repository.findSiteSafetyConfig(siteId);
+    const [siteConfig, zoneConfig, catalog] = await Promise.all([
+      this.repository.findSiteSafetyConfig(siteId),
+      resolvedZoneId && typeof this.repository.findZoneSafetyConfig === "function"
+        ? this.repository.findZoneSafetyConfig(resolvedZoneId)
+        : Promise.resolve(null),
+      this.catalogService.listAllCached(),
+    ]);
     const cameraConfig = cameraSafetyOverride || cameraHardware;
+
+    const targetModelVersionId =
+      cameraConfig?.modelVersionId ??
+      zoneConfig?.modelVersionId ??
+      siteConfig?.modelVersionId ??
+      null;
+
+    // Đồng thời resolve model version và restricted areas
+    const [modelVersion, restrictedAreas] = await Promise.all([
+      this.reportingClient.findActiveModelVersion(targetModelVersionId, token),
+      this.repository.findRestrictedAreas(siteId, resolvedZoneId),
+    ]);
+
+    const effectiveRuleConfigs = resolveEffectiveRuleConfigs({
+      catalog,
+      siteRuleConfigs: normalizeStoredRuleConfigs((siteConfig as any)?.ruleConfigs),
+      siteLegacy: siteConfig as any,
+      zoneRuleConfigs: normalizeStoredRuleConfigs(zoneConfig?.ruleConfigs),
+      cameraRuleConfigs: normalizeStoredRuleConfigs(
+        (cameraConfig as any)?.ruleConfigs,
+      ),
+      cameraLegacy: cameraConfig,
+      modelCapabilities: modelVersion?.capabilities ?? null,
+    });
+
+    const byCode = new Map(effectiveRuleConfigs.map((r) => [r.code, r]));
+    const effHelmet = byCode.get("NO_HELMET");
+    const effVest = byCode.get("NO_VEST");
+    const effRestricted = byCode.get("RESTRICTED_AREA");
 
     const cameraHelmetDuration = this.extractHelmetDuration(cameraConfig);
     const siteHelmetDuration = this.extractHelmetDuration(siteConfig as any);
@@ -719,109 +987,126 @@ export class SafetyRuleService {
 
     // Kiểm tra xem camera có trường override nào không
     if (
-      cameraConfig &&
-      ((cameraConfig.confidenceThreshold !== null &&
-        cameraConfig.confidenceThreshold !== undefined) ||
-        cameraHelmetDuration !== null ||
-        (cameraConfig.vestConfirmationDuration !== null &&
-          cameraConfig.vestConfirmationDuration !== undefined) ||
-        cameraRestrictedAreaDuration !== null ||
-        (cameraConfig.cooldownDuration !== null &&
-          cameraConfig.cooldownDuration !== undefined) ||
-        (cameraConfig.enableNoHelmet !== null &&
-          cameraConfig.enableNoHelmet !== undefined) ||
-        (cameraConfig.enableNoVest !== null &&
-          cameraConfig.enableNoVest !== undefined) ||
-        (cameraConfig.enableRestrictedArea !== null &&
-          cameraConfig.enableRestrictedArea !== undefined) ||
-        (cameraConfig.modelVersionId !== null &&
-          cameraConfig.modelVersionId !== undefined))
+      (cameraConfig &&
+        ((cameraConfig.confidenceThreshold !== null &&
+          cameraConfig.confidenceThreshold !== undefined) ||
+          cameraHelmetDuration !== null ||
+          (cameraConfig.vestConfirmationDuration !== null &&
+            cameraConfig.vestConfirmationDuration !== undefined) ||
+          cameraRestrictedAreaDuration !== null ||
+          (cameraConfig.cooldownDuration !== null &&
+            cameraConfig.cooldownDuration !== undefined) ||
+          (cameraConfig.enableNoHelmet !== null &&
+            cameraConfig.enableNoHelmet !== undefined) ||
+          (cameraConfig.enableNoVest !== null &&
+            cameraConfig.enableNoVest !== undefined) ||
+          (cameraConfig.enableRestrictedArea !== null &&
+            cameraConfig.enableRestrictedArea !== undefined) ||
+          (cameraConfig.modelVersionId !== null &&
+            cameraConfig.modelVersionId !== undefined))) ||
+      effectiveRuleConfigs.some(
+        (r) => r.effectiveSource === RULE_CONFIG_SOURCE.CAMERA_OVERRIDE,
+      )
     ) {
       isCameraOverride = true;
     }
 
-    // Thứ bậc phân giải: Camera Override -> Site Level -> System Default
+    const isZoneOverride =
+      !isCameraOverride &&
+      (Boolean(zoneConfig?.modelVersionId) ||
+        effectiveRuleConfigs.some(
+          (r) => r.effectiveSource === RULE_CONFIG_SOURCE.ZONE_OVERRIDE,
+        ));
+
+    // Thứ bậc phân giải: Camera Override -> Zone Override -> Site Level -> System Default
     const confidenceThreshold =
-      cameraConfig?.confidenceThreshold !== null &&
+      effHelmet?.minConfidence ??
+      (cameraConfig?.confidenceThreshold !== null &&
       cameraConfig?.confidenceThreshold !== undefined
         ? Number(cameraConfig.confidenceThreshold)
         : siteConfig?.confidenceThreshold !== undefined &&
             siteConfig?.confidenceThreshold !== null
           ? Number(siteConfig.confidenceThreshold)
-          : DEFAULT_SAFETY_CONFIG.confidenceThreshold;
+          : DEFAULT_SAFETY_CONFIG.confidenceThreshold);
 
     const helmetConfirmationDuration =
-      cameraHelmetDuration !== null
+      effHelmet?.confirmationSeconds ??
+      (cameraHelmetDuration !== null
         ? cameraHelmetDuration
         : siteHelmetDuration !== null
           ? siteHelmetDuration
-          : DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration;
+          : DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration);
 
     const vestConfirmationDuration =
-      cameraConfig?.vestConfirmationDuration !== null &&
+      effVest?.confirmationSeconds ??
+      (cameraConfig?.vestConfirmationDuration !== null &&
       cameraConfig?.vestConfirmationDuration !== undefined
         ? Number(cameraConfig.vestConfirmationDuration)
         : siteConfig?.vestConfirmationDuration !== null &&
             siteConfig?.vestConfirmationDuration !== undefined
           ? Number(siteConfig.vestConfirmationDuration)
-          : DEFAULT_SAFETY_CONFIG.vestConfirmationDuration;
+          : DEFAULT_SAFETY_CONFIG.vestConfirmationDuration);
 
     const restrictedAreaConfirmationDuration =
+      effRestricted?.confirmationSeconds ??
       cameraRestrictedAreaDuration ??
       siteRestrictedAreaDuration ??
       DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration;
 
     const cooldownDuration =
-      cameraConfig?.cooldownDuration !== null &&
+      effHelmet?.cooldownSeconds ??
+      (cameraConfig?.cooldownDuration !== null &&
       cameraConfig?.cooldownDuration !== undefined
         ? cameraConfig.cooldownDuration
         : (siteConfig?.cooldownDuration ??
-          DEFAULT_SAFETY_CONFIG.cooldownDuration);
+          DEFAULT_SAFETY_CONFIG.cooldownDuration));
 
     const enableNoHelmet =
-      cameraConfig?.enableNoHelmet !== null &&
+      effHelmet?.enabled ??
+      (cameraConfig?.enableNoHelmet !== null &&
       cameraConfig?.enableNoHelmet !== undefined
         ? cameraConfig.enableNoHelmet
-        : (siteConfig?.enableNoHelmet ?? DEFAULT_SAFETY_CONFIG.enableNoHelmet);
+        : (siteConfig?.enableNoHelmet ?? DEFAULT_SAFETY_CONFIG.enableNoHelmet));
 
     const enableNoVest =
-      cameraConfig?.enableNoVest !== null &&
+      effVest?.enabled ??
+      (cameraConfig?.enableNoVest !== null &&
       cameraConfig?.enableNoVest !== undefined
         ? cameraConfig.enableNoVest
-        : (siteConfig?.enableNoVest ?? DEFAULT_SAFETY_CONFIG.enableNoVest);
+        : (siteConfig?.enableNoVest ?? DEFAULT_SAFETY_CONFIG.enableNoVest));
 
     const enableRestrictedArea =
-      cameraConfig?.enableRestrictedArea !== null &&
+      effRestricted?.enabled ??
+      (cameraConfig?.enableRestrictedArea !== null &&
       cameraConfig?.enableRestrictedArea !== undefined
         ? cameraConfig.enableRestrictedArea
         : (siteConfig?.enableRestrictedArea ??
-          DEFAULT_SAFETY_CONFIG.enableRestrictedArea);
-
-    const targetModelVersionId =
-      cameraConfig?.modelVersionId ?? siteConfig?.modelVersionId ?? null;
+          DEFAULT_SAFETY_CONFIG.enableRestrictedArea));
 
     let source: ConfigResolutionSource = CONFIG_RESOLUTION_SOURCE.SYSTEM_DEFAULT;
     if (isCameraOverride) {
       source = CONFIG_RESOLUTION_SOURCE.CAMERA_OVERRIDE;
+    } else if (isZoneOverride) {
+      source = CONFIG_RESOLUTION_SOURCE.ZONE_OVERRIDE;
     } else if (siteConfig) {
       source = CONFIG_RESOLUTION_SOURCE.SITE_LEVEL;
     }
-
-    // Đồng thời resolve model version và restricted areas
-    const [modelVersion, restrictedAreas] = await Promise.all([
-      this.reportingClient.findActiveModelVersion(targetModelVersionId, token),
-      this.repository.findRestrictedAreas(siteId, camera?.zoneId),
-    ]);
 
     const captureFps = cameraHardware?.captureFps ?? null;
     const roiPolygon = cameraHardware?.roiPolygon ?? null;
     const roiPolygons = cameraHardware?.roiPolygons ?? null;
     const motionSensitivity = cameraHardware?.motionSensitivity ?? null;
 
+    const configVersion =
+      Number((siteConfig as any)?.configVersion ?? 1) +
+      Number(zoneConfig?.configVersion ?? 0) +
+      Number((cameraConfig as any)?.configVersion ?? 0);
+
     const result: EffectiveSafetyConfigResultDto = {
       siteId,
       siteName: site.name,
       siteCode: site.code,
+      zoneId: resolvedZoneId,
       cameraId: camera ? camera.id : null,
       cameraName: camera ? camera.name : null,
       cameraCode: camera ? camera.code : null,
@@ -836,6 +1121,8 @@ export class SafetyRuleService {
         enableNoVest,
         enableRestrictedArea,
       },
+      ruleConfigs: effectiveRuleConfigs,
+      configVersion,
       modelVersion,
       restrictedAreas,
       source,
@@ -846,10 +1133,12 @@ export class SafetyRuleService {
       motionSensitivity,
     };
 
-    // Cache kết quả với hierarchical key để khi invalidate site sẽ tự động dọn sạch camera
+    // Cache kết quả với hierarchical key để khi invalidate site sẽ tự động dọn sạch zone & camera
     const finalCacheKey = camera
       ? `effective:site:${siteId}:camera:${camera.id}`
-      : `effective:site:${siteId}`;
+      : resolvedZoneId
+        ? `effective:site:${siteId}:zone:${resolvedZoneId}`
+        : `effective:site:${siteId}`;
     this.cache.set(finalCacheKey, result);
 
     return result;

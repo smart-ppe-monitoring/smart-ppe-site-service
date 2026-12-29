@@ -114,6 +114,35 @@ export function requirePermission(...permissions: string[]) {
   };
 }
 
+export function requireAdminRole(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): void {
+  if (!req.user) {
+    return next(new AppError("Unauthorized", 401, ERROR_CODE.UNAUTHORIZED));
+  }
+  if (req.apiKey) {
+    return next(
+      new AppError(
+        "Thao tác này không hỗ trợ xác thực bằng API Key",
+        403,
+        ERROR_CODE.FORBIDDEN,
+      ),
+    );
+  }
+  if (req.user.role !== ROLES.ADMIN && req.user.role !== "ADMIN") {
+    return next(
+      new AppError(
+        "Chỉ Quản trị viên mới có quyền thực hiện thao tác này",
+        403,
+        ERROR_CODE.FORBIDDEN,
+      ),
+    );
+  }
+  return next();
+}
+
 export function requireAnyPermission(...permissions: string[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     try {

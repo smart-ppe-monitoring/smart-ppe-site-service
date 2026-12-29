@@ -1,10 +1,12 @@
 import { sitePrisma } from "../../database/site.client";
 import {
   UpdateSiteSafetyConfigDto,
+  UpdateZoneSafetyConfigDto,
   UpdateCameraSafetyConfigDto,
   ResolvedRestrictedAreaDto,
 } from "./safety-rule.dto";
 import { DEFAULT_SAFETY_CONFIG } from "./safety-rule.constant";
+import { mergeAndSyncRuleConfigs } from "./rule-config.helper";
 import {
   AUDIT_TARGET_TYPE,
   AuditAction,
@@ -77,39 +79,65 @@ export class SafetyRuleRepository {
     data: UpdateSiteSafetyConfigDto,
     updatedBy?: string,
   ) {
+    const existing =
+      typeof this.siteDb.siteSafetyConfig?.findUnique === "function"
+        ? await this.siteDb.siteSafetyConfig.findUnique({
+            where: { siteId },
+          })
+        : null;
     const helmetConfirm =
       data.helmetConfirmationDuration !== undefined
         ? data.helmetConfirmationDuration
         : data.confirmationDuration;
 
+    const synced = mergeAndSyncRuleConfigs(
+      (existing as any)?.ruleConfigs,
+      data.ruleConfigs,
+      {
+        confidenceThreshold: data.confidenceThreshold,
+        helmetConfirmationDuration: helmetConfirm,
+        vestConfirmationDuration: data.vestConfirmationDuration,
+        restrictedAreaConfirmationDuration:
+          data.restrictedAreaConfirmationDuration,
+        cooldownDuration: data.cooldownDuration,
+        enableNoHelmet: data.enableNoHelmet,
+        enableNoVest: data.enableNoVest,
+        enableRestrictedArea: data.enableRestrictedArea,
+      },
+      false,
+    );
+
+    const f = synced.flat;
+
     return this.siteDb.siteSafetyConfig.upsert({
       where: { siteId },
       update: {
-        ...(data.confidenceThreshold !== undefined && {
-          confidenceThreshold: data.confidenceThreshold,
+        ...(f.confidenceThreshold !== undefined && f.confidenceThreshold !== null && {
+          confidenceThreshold: f.confidenceThreshold,
         }),
-        ...(helmetConfirm !== undefined && {
-          helmetConfirmationDuration: helmetConfirm,
+        ...(f.helmetConfirmationDuration !== undefined && f.helmetConfirmationDuration !== null && {
+          helmetConfirmationDuration: f.helmetConfirmationDuration,
         }),
-        ...(data.vestConfirmationDuration !== undefined && {
-          vestConfirmationDuration: data.vestConfirmationDuration,
+        ...(f.vestConfirmationDuration !== undefined && f.vestConfirmationDuration !== null && {
+          vestConfirmationDuration: f.vestConfirmationDuration,
         }),
-        ...(data.restrictedAreaConfirmationDuration !== undefined && {
-          restrictedAreaConfirmationDuration:
-            data.restrictedAreaConfirmationDuration,
+        ...(f.restrictedAreaConfirmationDuration !== undefined && f.restrictedAreaConfirmationDuration !== null && {
+          restrictedAreaConfirmationDuration: f.restrictedAreaConfirmationDuration,
         }),
-        ...(data.cooldownDuration !== undefined && {
-          cooldownDuration: data.cooldownDuration,
+        ...(f.cooldownDuration !== undefined && f.cooldownDuration !== null && {
+          cooldownDuration: Math.round(f.cooldownDuration),
         }),
-        ...(data.enableNoHelmet !== undefined && {
-          enableNoHelmet: data.enableNoHelmet,
+        ...(f.enableNoHelmet !== undefined && f.enableNoHelmet !== null && {
+          enableNoHelmet: f.enableNoHelmet,
         }),
-        ...(data.enableNoVest !== undefined && {
-          enableNoVest: data.enableNoVest,
+        ...(f.enableNoVest !== undefined && f.enableNoVest !== null && {
+          enableNoVest: f.enableNoVest,
         }),
-        ...(data.enableRestrictedArea !== undefined && {
-          enableRestrictedArea: data.enableRestrictedArea,
+        ...(f.enableRestrictedArea !== undefined && f.enableRestrictedArea !== null && {
+          enableRestrictedArea: f.enableRestrictedArea,
         }),
+        ruleConfigs: synced.ruleConfigs as any,
+        configVersion: { increment: 1 },
         ...(data.modelVersionId !== undefined && {
           modelVersionId: data.modelVersionId,
         }),
@@ -118,28 +146,101 @@ export class SafetyRuleRepository {
       create: {
         siteId,
         confidenceThreshold:
-          data.confidenceThreshold ?? DEFAULT_SAFETY_CONFIG.confidenceThreshold,
+          f.confidenceThreshold ?? DEFAULT_SAFETY_CONFIG.confidenceThreshold,
         helmetConfirmationDuration:
-          helmetConfirm ?? DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
+          f.helmetConfirmationDuration ??
+          DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration,
         vestConfirmationDuration:
-          data.vestConfirmationDuration ??
+          f.vestConfirmationDuration ??
           DEFAULT_SAFETY_CONFIG.vestConfirmationDuration,
         // Payload cũ thiếu trường vùng cấm -> kế thừa thời gian xác nhận Mũ (giữ hành vi cũ)
         restrictedAreaConfirmationDuration:
-          data.restrictedAreaConfirmationDuration ??
-          helmetConfirm ??
+          f.restrictedAreaConfirmationDuration ??
+          f.helmetConfirmationDuration ??
           DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration,
         cooldownDuration:
-          data.cooldownDuration ?? DEFAULT_SAFETY_CONFIG.cooldownDuration,
+          f.cooldownDuration !== undefined && f.cooldownDuration !== null
+            ? Math.round(f.cooldownDuration)
+            : DEFAULT_SAFETY_CONFIG.cooldownDuration,
         enableNoHelmet:
-          data.enableNoHelmet ?? DEFAULT_SAFETY_CONFIG.enableNoHelmet,
-        enableNoVest: data.enableNoVest ?? DEFAULT_SAFETY_CONFIG.enableNoVest,
+          f.enableNoHelmet ?? DEFAULT_SAFETY_CONFIG.enableNoHelmet,
+        enableNoVest: f.enableNoVest ?? DEFAULT_SAFETY_CONFIG.enableNoVest,
         enableRestrictedArea:
-          data.enableRestrictedArea ??
-          DEFAULT_SAFETY_CONFIG.enableRestrictedArea,
+          f.enableRestrictedArea ?? DEFAULT_SAFETY_CONFIG.enableRestrictedArea,
+        ruleConfigs: synced.ruleConfigs as any,
+        configVersion: 1,
         modelVersionId: data.modelVersionId ?? null,
         updatedBy: updatedBy || null,
       },
+    });
+  }
+
+  // ── Zone & Zone Safety Config (3-Tier Policy) ──────────────────────────────
+  async findZoneById(zoneId: string) {
+    return this.siteDb.zone.findUnique({
+      where: { id: zoneId },
+      select: {
+        id: true,
+        siteId: true,
+        name: true,
+        code: true,
+        status: true,
+      },
+    });
+  }
+
+  async findZoneSafetyConfig(zoneId: string) {
+    const db = this.siteDb as any;
+    if (!db.zoneSafetyConfig || typeof db.zoneSafetyConfig.findUnique !== "function") {
+      return null;
+    }
+    return db.zoneSafetyConfig.findUnique({
+      where: { zoneId },
+    });
+  }
+
+  async upsertZoneSafetyConfig(
+    zoneId: string,
+    data: UpdateZoneSafetyConfigDto,
+    updatedBy?: string,
+  ) {
+    const db = this.siteDb as any;
+    const existing = await db.zoneSafetyConfig.findUnique({
+      where: { zoneId },
+    });
+    const synced = mergeAndSyncRuleConfigs(
+      existing?.ruleConfigs,
+      data.ruleConfigs,
+      {},
+      true,
+    );
+    return db.zoneSafetyConfig.upsert({
+      where: { zoneId },
+      update: {
+        ...(data.ruleConfigs !== undefined ? { ruleConfigs: synced.ruleConfigs } : {}),
+        ...(data.modelVersionId !== undefined
+          ? { modelVersionId: data.modelVersionId }
+          : {}),
+        configVersion: { increment: 1 },
+        ...(updatedBy ? { updatedBy } : {}),
+      },
+      create: {
+        zoneId,
+        ruleConfigs: synced.ruleConfigs,
+        modelVersionId: data.modelVersionId ?? null,
+        configVersion: 1,
+        updatedBy: updatedBy || null,
+      },
+    });
+  }
+
+  async deleteZoneSafetyConfig(zoneId: string) {
+    const db = this.siteDb as any;
+    if (!db.zoneSafetyConfig || typeof db.zoneSafetyConfig.deleteMany !== "function") {
+      return { count: 0 };
+    }
+    return db.zoneSafetyConfig.deleteMany({
+      where: { zoneId },
     });
   }
 
@@ -183,36 +284,64 @@ export class SafetyRuleRepository {
     data: UpdateCameraSafetyConfigDto,
     updatedBy?: string,
   ) {
+    const existing =
+      typeof (this.siteDb as any).cameraSafetyConfig?.findUnique === "function"
+        ? await (this.siteDb as any).cameraSafetyConfig.findUnique({
+            where: { cameraId },
+          })
+        : null;
     const helmetConfirm =
       data.helmetConfirmationDuration !== undefined
         ? data.helmetConfirmationDuration
         : data.confirmationDuration;
 
-    const updateData: Record<string, unknown> = {};
-    if (data.confidenceThreshold !== undefined) {
-      updateData.confidenceThreshold = data.confidenceThreshold;
+    const synced = mergeAndSyncRuleConfigs(
+      existing?.ruleConfigs,
+      data.ruleConfigs,
+      {
+        confidenceThreshold: data.confidenceThreshold,
+        helmetConfirmationDuration: helmetConfirm,
+        vestConfirmationDuration: data.vestConfirmationDuration,
+        restrictedAreaConfirmationDuration:
+          data.restrictedAreaConfirmationDuration,
+        cooldownDuration: data.cooldownDuration,
+        enableNoHelmet: data.enableNoHelmet,
+        enableNoVest: data.enableNoVest,
+        enableRestrictedArea: data.enableRestrictedArea,
+      },
+      true,
+    );
+    const f = synced.flat;
+
+    const updateData: Record<string, unknown> = {
+      ruleConfigs: synced.ruleConfigs,
+      configVersion: { increment: 1 },
+    };
+    if (f.confidenceThreshold !== undefined) {
+      updateData.confidenceThreshold = f.confidenceThreshold;
     }
-    if (helmetConfirm !== undefined) {
-      updateData.helmetConfirmationDuration = helmetConfirm;
+    if (f.helmetConfirmationDuration !== undefined) {
+      updateData.helmetConfirmationDuration = f.helmetConfirmationDuration;
     }
-    if (data.vestConfirmationDuration !== undefined) {
-      updateData.vestConfirmationDuration = data.vestConfirmationDuration;
+    if (f.vestConfirmationDuration !== undefined) {
+      updateData.vestConfirmationDuration = f.vestConfirmationDuration;
     }
-    if (data.restrictedAreaConfirmationDuration !== undefined) {
+    if (f.restrictedAreaConfirmationDuration !== undefined) {
       updateData.restrictedAreaConfirmationDuration =
-        data.restrictedAreaConfirmationDuration;
+        f.restrictedAreaConfirmationDuration;
     }
-    if (data.cooldownDuration !== undefined) {
-      updateData.cooldownDuration = data.cooldownDuration;
+    if (f.cooldownDuration !== undefined) {
+      updateData.cooldownDuration =
+        f.cooldownDuration !== null ? Math.round(f.cooldownDuration) : null;
     }
-    if (data.enableNoHelmet !== undefined) {
-      updateData.enableNoHelmet = data.enableNoHelmet;
+    if (f.enableNoHelmet !== undefined) {
+      updateData.enableNoHelmet = f.enableNoHelmet;
     }
-    if (data.enableNoVest !== undefined) {
-      updateData.enableNoVest = data.enableNoVest;
+    if (f.enableNoVest !== undefined) {
+      updateData.enableNoVest = f.enableNoVest;
     }
-    if (data.enableRestrictedArea !== undefined) {
-      updateData.enableRestrictedArea = data.enableRestrictedArea;
+    if (f.enableRestrictedArea !== undefined) {
+      updateData.enableRestrictedArea = f.enableRestrictedArea;
     }
     if (data.modelVersionId !== undefined) {
       updateData.modelVersionId = data.modelVersionId;
@@ -226,15 +355,20 @@ export class SafetyRuleRepository {
       update: updateData,
       create: {
         cameraId,
-        confidenceThreshold: data.confidenceThreshold ?? null,
-        helmetConfirmationDuration: helmetConfirm ?? null,
-        vestConfirmationDuration: data.vestConfirmationDuration ?? null,
+        confidenceThreshold: f.confidenceThreshold ?? null,
+        helmetConfirmationDuration: f.helmetConfirmationDuration ?? null,
+        vestConfirmationDuration: f.vestConfirmationDuration ?? null,
         restrictedAreaConfirmationDuration:
-          data.restrictedAreaConfirmationDuration ?? null,
-        cooldownDuration: data.cooldownDuration ?? null,
-        enableNoHelmet: data.enableNoHelmet ?? null,
-        enableNoVest: data.enableNoVest ?? null,
-        enableRestrictedArea: data.enableRestrictedArea ?? null,
+          f.restrictedAreaConfirmationDuration ?? null,
+        cooldownDuration:
+          f.cooldownDuration !== undefined && f.cooldownDuration !== null
+            ? Math.round(f.cooldownDuration)
+            : null,
+        enableNoHelmet: f.enableNoHelmet ?? null,
+        enableNoVest: f.enableNoVest ?? null,
+        enableRestrictedArea: f.enableRestrictedArea ?? null,
+        ruleConfigs: synced.ruleConfigs,
+        configVersion: 1,
         modelVersionId: data.modelVersionId ?? null,
         updatedBy: updatedBy || null,
       },

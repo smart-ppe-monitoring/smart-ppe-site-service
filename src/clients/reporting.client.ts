@@ -1,5 +1,6 @@
 import { envConfig } from "../config/env.config";
 import { GATEWAY_HEADERS } from "../common/constants/gateway.constant";
+import { DEFAULT_MODEL_CAPABILITIES } from "../common/constants/rule-catalog.constant";
 import { ResolvedAiModelVersionDto } from "../modules/safety-rule/safety-rule.dto";
 
 /**
@@ -124,7 +125,12 @@ export class ReportingServiceClient {
       result = await this.request<ResolvedAiModelVersionDto>(internalEndpoint);
     }
 
-    if (result) return result;
+    if (result) {
+      return {
+        ...result,
+        capabilities: result.capabilities ?? DEFAULT_MODEL_CAPABILITIES,
+      };
+    }
 
     // Nếu tìm kiếm theo modelVersionId cụ thể mà không thấy -> trả về null để báo lỗi không tồn tại
     if (modelVersionId) {
@@ -142,6 +148,7 @@ export class ReportingServiceClient {
       inputSize: "640x640",
       status: "DEPLOYED",
       metrics: { mAP50: 0.9307 },
+      capabilities: DEFAULT_MODEL_CAPABILITIES,
     };
   }
 }

@@ -1,18 +1,31 @@
 import { Router } from "express";
 import { safetyRuleController } from "./safety-rule.controller";
+import { ruleCatalogController } from "./rule-catalog.controller";
 import { authMiddleware } from "../../middlewares/auth.middleware";
 import { maintenanceGuard } from "../../middlewares/maintenance.middleware";
 import { requireInternalServiceToken } from "../../middlewares/internal-auth.middleware";
-import { requirePermission } from "../../middlewares/permission.middleware";
+import {
+  requireAdminRole,
+  requirePermission,
+} from "../../middlewares/permission.middleware";
 import { validate } from "../../middlewares/validate.middleware";
 import {
   siteIdParamSchema,
   cameraIdParamSchema,
   updateSiteSafetyConfigSchema,
+  updateZoneSafetyConfigSchema,
   updateCameraSafetyConfigSchema,
   effectiveSafetyConfigQuerySchema,
   invalidateCacheSchema,
 } from "./safety-rule.validation";
+import {
+  archiveRuleCatalogSchema,
+  catalogIdParamSchema,
+  createRuleCatalogSchema,
+  listRuleCatalogQuerySchema,
+  updateRuleCatalogSchema,
+  zoneIdParamSchema,
+} from "./rule-catalog.validation";
 import { PERMISSIONS } from "../../common/constants/permission.constant";
 
 const router = Router();
@@ -31,6 +44,51 @@ internalRouter.get(
   requireInternalServiceToken,
   validate(effectiveSafetyConfigQuerySchema, "query"),
   controller.getInternalEffectiveConfig,
+);
+
+internalRouter.get(
+  "/catalog",
+  requireInternalServiceToken,
+  validate(listRuleCatalogQuerySchema, "query"),
+  ruleCatalogController.listCatalog,
+);
+
+// ── 0b. Dynamic Safety Rule Catalog (Public read for authenticated users, ADMIN write) ──
+router.get(
+  "/catalog",
+  authMiddleware,
+  maintenanceGuard(),
+  validate(listRuleCatalogQuerySchema, "query"),
+  ruleCatalogController.listCatalog,
+);
+
+router.post(
+  "/catalog",
+  authMiddleware,
+  maintenanceGuard(),
+  requireAdminRole,
+  validate(createRuleCatalogSchema),
+  ruleCatalogController.createRule,
+);
+
+router.patch(
+  "/catalog/:id",
+  authMiddleware,
+  maintenanceGuard(),
+  requireAdminRole,
+  validate(catalogIdParamSchema, "params"),
+  validate(updateRuleCatalogSchema),
+  ruleCatalogController.updateRule,
+);
+
+router.patch(
+  "/catalog/:id/archive",
+  authMiddleware,
+  maintenanceGuard(),
+  requireAdminRole,
+  validate(catalogIdParamSchema, "params"),
+  validate(archiveRuleCatalogSchema),
+  ruleCatalogController.archiveRule,
 );
 
 // ── 1. System Default ────────────────────────────────────────────────────────
@@ -70,6 +128,35 @@ router.put(
   validate(siteIdParamSchema, "params"),
   validate(updateSiteSafetyConfigSchema),
   controller.updateSiteSafetyConfig,
+);
+
+// ── 3b. Zone Safety Config Overrides (3-Tier Policy) ────────────────────────
+router.get(
+  "/zones/:zoneId",
+  authMiddleware,
+  maintenanceGuard(),
+  requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_READ),
+  validate(zoneIdParamSchema, "params"),
+  controller.getZoneSafetyConfig,
+);
+
+router.put(
+  "/zones/:zoneId",
+  authMiddleware,
+  maintenanceGuard(),
+  requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_MANAGE),
+  validate(zoneIdParamSchema, "params"),
+  validate(updateZoneSafetyConfigSchema),
+  controller.updateZoneSafetyConfig,
+);
+
+router.delete(
+  "/zones/:zoneId",
+  authMiddleware,
+  maintenanceGuard(),
+  requirePermission(PERMISSIONS.PPE_SAFETY_CONFIG_MANAGE),
+  validate(zoneIdParamSchema, "params"),
+  controller.deleteZoneSafetyConfig,
 );
 
 // ── 4. Camera Safety Config Overrides ────────────────────────────────────────

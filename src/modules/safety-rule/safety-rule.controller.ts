@@ -5,6 +5,7 @@ import {
 } from "./safety-rule.service";
 import {
   UpdateSiteSafetyConfigDto,
+  UpdateZoneSafetyConfigDto,
   UpdateCameraSafetyConfigDto,
   EffectiveSafetyConfigQueryDto,
 } from "./safety-rule.dto";
@@ -74,6 +75,79 @@ export class SafetyRuleController {
         success: true,
         message: "Cập nhật cấu hình quy tắc an toàn công trường thành công",
         data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  getZoneSafetyConfig = async (
+    req: Request<{ zoneId: string }>,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const data = await this.service.getZoneSafetyConfig(
+        req.params.zoneId,
+        req.user,
+      );
+      res.json({
+        success: true,
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  updateZoneSafetyConfig = async (
+    req: Request<{ zoneId: string }, unknown, UpdateZoneSafetyConfigDto>,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const actorId = req.user?.id;
+      const data = await this.service.updateZoneSafetyConfig(
+        req.params.zoneId,
+        req.body,
+        actorId,
+        {
+          ipAddress: req.ip,
+          userAgent: req.headers["user-agent"],
+        },
+        req.user,
+        extractTokenFromRequest(req as any),
+      );
+      res.json({
+        success: true,
+        message: "Cập nhật cấu hình quy tắc an toàn khu vực thành công",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  deleteZoneSafetyConfig = async (
+    req: Request<{ zoneId: string }>,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const actorId = req.user?.id;
+      await this.service.deleteZoneSafetyConfig(
+        req.params.zoneId,
+        actorId,
+        {
+          ipAddress: req.ip,
+          userAgent: req.headers["user-agent"],
+        },
+        req.user,
+      );
+      res.json({
+        success: true,
+        message:
+          "Đã xóa cấu hình override của khu vực, chuyển sang kế thừa từ công trường",
       });
     } catch (error) {
       next(error);

@@ -1,8 +1,17 @@
 import { EffectiveSafetyConfigResultDto } from "./safety-rule.dto";
 import { SAFETY_RULE_CACHE_CONFIG } from "./safety-rule.constant";
+import { RULE_CATALOG_REDIS_CHANNELS } from "../../common/constants/rule-catalog.constant";
 import { getSharedRateLimitRedisClient } from "../../middlewares/rate-limit.middleware";
 
 export const SAFETY_RULE_CACHE_PUBSUB_CHANNEL = "safety_rule:cache:invalidate";
+
+export interface RulesUpdatedEvent {
+  siteId?: string;
+  zoneId?: string;
+  cameraId?: string;
+  configVersion?: number;
+  updatedAt: string;
+}
 
 export interface CacheInvalidationMessage {
   type: "SITE" | "CAMERA" | "CLEAR";
@@ -242,6 +251,27 @@ export class SafetyRuleCacheService {
       }
     } catch {
       // Ignore subscriber initialization errors
+    }
+  }
+
+  public publishRulesUpdated(event: Omit<RulesUpdatedEvent, "updatedAt">): void {
+    try {
+      const resolvedPublisher =
+        typeof this.publisherClient === "function"
+          ? this.publisherClient()
+          : this.publisherClient;
+      const pub = resolvedPublisher ?? getSharedRateLimitRedisClient();
+      if (pub && typeof pub.publish === "function") {
+        const payload: RulesUpdatedEvent = {
+          ...event,
+          updatedAt: new Date().toISOString(),
+        };
+        void pub
+          .publish(RULE_CATALOG_REDIS_CHANNELS.RULES_UPDATED, JSON.stringify(payload))
+          .catch(() => {});
+      }
+    } catch {
+      // Ignore publish failures during network hiccups
     }
   }
 

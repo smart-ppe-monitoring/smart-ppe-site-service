@@ -1,4 +1,9 @@
 import { ConfigResolutionSource } from "./safety-rule.constant";
+import {
+  EffectiveRuleConfigItem,
+  ModelCapabilityManifest,
+  RuleConfigItem,
+} from "../../common/constants/rule-catalog.constant";
 
 export interface UpdateSiteSafetyConfigDto {
   confidenceThreshold?: number;
@@ -10,6 +15,12 @@ export interface UpdateSiteSafetyConfigDto {
   enableNoHelmet?: boolean;
   enableNoVest?: boolean;
   enableRestrictedArea?: boolean;
+  ruleConfigs?: RuleConfigItem[];
+  modelVersionId?: string | null;
+}
+
+export interface UpdateZoneSafetyConfigDto {
+  ruleConfigs?: RuleConfigItem[];
   modelVersionId?: string | null;
 }
 
@@ -23,11 +34,13 @@ export interface UpdateCameraSafetyConfigDto {
   enableNoHelmet?: boolean | null;
   enableNoVest?: boolean | null;
   enableRestrictedArea?: boolean | null;
+  ruleConfigs?: RuleConfigItem[];
   modelVersionId?: string | null;
 }
 
 export interface EffectiveSafetyConfigQueryDto {
   siteId?: string;
+  zoneId?: string;
   cameraId?: string;
 }
 
@@ -41,6 +54,7 @@ export interface ResolvedAiModelVersionDto {
   inputSize: string;
   status: string;
   metrics: unknown;
+  capabilities?: ModelCapabilityManifest | null;
 }
 
 export interface ResolvedRestrictedAreaDto {
@@ -55,6 +69,7 @@ export interface EffectiveSafetyConfigResultDto {
   siteId: string;
   siteName: string | null;
   siteCode: string | null;
+  zoneId?: string | null;
   cameraId: string | null;
   cameraName: string | null;
   cameraCode: string | null;
@@ -69,6 +84,8 @@ export interface EffectiveSafetyConfigResultDto {
     enableNoVest: boolean;
     enableRestrictedArea: boolean;
   };
+  ruleConfigs?: EffectiveRuleConfigItem[];
+  configVersion?: number;
   modelVersion: ResolvedAiModelVersionDto | null;
   restrictedAreas: ResolvedRestrictedAreaDto[];
   captureFps?: number;
@@ -91,6 +108,20 @@ export interface SiteSafetyConfigItemDto {
   enableNoHelmet: boolean;
   enableNoVest: boolean;
   enableRestrictedArea: boolean;
+  ruleConfigs?: RuleConfigItem[];
+  configVersion?: number;
+  modelVersionId: string | null;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ZoneSafetyConfigItemDto {
+  id: string;
+  zoneId: string;
+  siteId?: string;
+  ruleConfigs: RuleConfigItem[];
+  configVersion: number;
   modelVersionId: string | null;
   updatedBy: string | null;
   createdAt: string;
@@ -109,6 +140,8 @@ export interface CameraSafetyConfigItemDto {
   enableNoHelmet: boolean | null;
   enableNoVest: boolean | null;
   enableRestrictedArea: boolean | null;
+  ruleConfigs?: RuleConfigItem[];
+  configVersion?: number;
   modelVersionId: string | null;
   createdAt: string;
   updatedAt: string;

@@ -1,8 +1,45 @@
 import { z } from "zod";
 import { SAFETY_RULE_LIMITS } from "./safety-rule.constant";
+import { RULE_CODE_REGEX } from "../../common/constants/rule-catalog.constant";
 import { uuidSchema as commonUuidSchema } from "../../common/validations/common.validation";
 
 export const uuidSchema = commonUuidSchema;
+
+const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const ruleScheduleSchema = z.object({
+  daysOfWeek: z
+    .array(z.number().int().min(0).max(6))
+    .min(1, "Cần chọn ít nhất một ngày trong tuần")
+    .max(7),
+  startTime: z
+    .string()
+    .regex(TIME_HHMM_REGEX, "startTime phải theo định dạng HH:mm"),
+  endTime: z
+    .string()
+    .regex(TIME_HHMM_REGEX, "endTime phải theo định dạng HH:mm"),
+  timezone: z.string().trim().min(1).max(64).default("Asia/Ho_Chi_Minh"),
+});
+
+export const ruleConfigItemSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(RULE_CODE_REGEX, "Mã quy tắc không hợp lệ"),
+  enabled: z.boolean().nullable().optional(),
+  confirmationSeconds: z.number().min(0.5).max(60).nullable().optional(),
+  cooldownSeconds: z.number().int().min(1).max(3600).nullable().optional(),
+  minConfidence: z.number().min(0.05).max(0.99).nullable().optional(),
+  severityOverride: z
+    .enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"])
+    .nullable()
+    .optional(),
+  schedules: z.array(ruleScheduleSchema).max(20).nullable().optional(),
+  extraParams: z.record(z.unknown()).nullable().optional(),
+});
+
+export const ruleConfigsArraySchema = z.array(ruleConfigItemSchema).max(100);
 
 export const invalidateCacheSchema = z
   .object({
@@ -96,6 +133,7 @@ export const updateSiteSafetyConfigSchema = z
     enableNoHelmet: z.boolean().optional(),
     enableNoVest: z.boolean().optional(),
     enableRestrictedArea: z.boolean().optional(),
+    ruleConfigs: ruleConfigsArraySchema.optional(),
     modelVersionId: z
       .string()
       .trim()
@@ -192,6 +230,28 @@ export const updateCameraSafetyConfigSchema = z
     enableNoHelmet: z.boolean().nullable().optional(),
     enableNoVest: z.boolean().nullable().optional(),
     enableRestrictedArea: z.boolean().nullable().optional(),
+    ruleConfigs: ruleConfigsArraySchema.optional(),
+    modelVersionId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .regex(
+        MODEL_VERSION_REGEX,
+        "Mã phiên bản mô hình chỉ gồm chữ cái, số, gạch dưới, gạch ngang và dấu chấm",
+      )
+      .refine((val) => !val.includes(".."), "Mã phiên bản không được chứa '..'")
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    (data) => Object.keys(data).length > 0,
+    "Cần cung cấp ít nhất một trường để cập nhật",
+  );
+
+export const updateZoneSafetyConfigSchema = z
+  .object({
+    ruleConfigs: ruleConfigsArraySchema.optional(),
     modelVersionId: z
       .string()
       .trim()
@@ -213,9 +273,10 @@ export const updateCameraSafetyConfigSchema = z
 export const effectiveSafetyConfigQuerySchema = z
   .object({
     siteId: uuidSchema.optional(),
+    zoneId: uuidSchema.optional(),
     cameraId: uuidSchema.optional(),
   })
   .refine(
-    (data) => !!data.siteId || !!data.cameraId,
-    "Cần cung cấp ít nhất siteId hoặc cameraId để tính toán cấu hình hiệu lực",
+    (data) => !!data.siteId || !!data.zoneId || !!data.cameraId,
+    "Cần cung cấp ít nhất siteId, zoneId hoặc cameraId để tính toán cấu hình hiệu lực",
   );
