@@ -634,6 +634,12 @@ export class SiteService {
 
     const result = await this.repository.upsertSafetyConfig(siteId, data, updatedBy);
     this.cache.invalidateSite(siteId);
+    if (typeof (this.cache as any).publishRulesUpdated === "function") {
+      (this.cache as any).publishRulesUpdated({
+        siteId,
+        configVersion: Number((result as any)?.configVersion ?? 1),
+      });
+    }
 
     await this.audit?.recordLog({
       actorId: updatedBy,
@@ -670,6 +676,12 @@ export class SiteService {
 
     const created = await this.repository.createRestrictedArea(data);
     this.cache?.invalidateSite?.(data.siteId);
+    if (typeof (this.cache as any)?.publishRulesUpdated === "function") {
+      (this.cache as any).publishRulesUpdated({
+        siteId: data.siteId,
+        zoneId: data.zoneId ?? undefined,
+      });
+    }
     return created;
   }
 
@@ -746,6 +758,12 @@ export class SiteService {
 
     const updated = await this.repository.updateRestrictedArea(id, data);
     this.cache?.invalidateSite?.(area.siteId);
+    if (typeof (this.cache as any)?.publishRulesUpdated === "function") {
+      (this.cache as any).publishRulesUpdated({
+        siteId: area.siteId,
+        zoneId: data.zoneId ?? area.zoneId ?? undefined,
+      });
+    }
     return updated;
   }
 
@@ -754,6 +772,12 @@ export class SiteService {
     this.assertSiteActive(area.site ?? {});
     const deleted = await this.repository.deleteRestrictedArea(id);
     this.cache?.invalidateSite?.(area.siteId);
+    if (typeof (this.cache as any)?.publishRulesUpdated === "function") {
+      (this.cache as any).publishRulesUpdated({
+        siteId: area.siteId,
+        zoneId: area.zoneId ?? undefined,
+      });
+    }
     return deleted;
   }
 }

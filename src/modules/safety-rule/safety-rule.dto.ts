@@ -50,6 +50,7 @@ export interface ResolvedAiModelVersionDto {
   modelName: string;
   modelCode: string;
   version: string;
+  modelPath?: string | null;
   framework: string;
   inputSize: string;
   status: string;

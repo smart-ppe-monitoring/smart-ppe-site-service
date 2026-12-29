@@ -795,6 +795,13 @@ export class SafetyRuleService {
       await this.repository.deleteCameraSafetyConfig(cameraId);
     }
     this.cache.invalidateCamera(cameraId);
+    if (typeof (this.cache as any).publishRulesUpdated === "function") {
+      (this.cache as any).publishRulesUpdated({
+        siteId: camera.siteId,
+        zoneId: camera.zoneId ?? undefined,
+        cameraId,
+      });
+    }
 
     await this.repository.recordAuditLog({
       actorId,

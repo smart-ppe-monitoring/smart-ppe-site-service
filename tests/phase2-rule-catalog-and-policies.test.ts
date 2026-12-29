@@ -349,4 +349,40 @@ describe("Phase 2 — SafetyRuleCatalog & 3-Tier ruleConfigs[]", () => {
     assert.equal(eff.ruleConfigs!.find((r) => r.code === "NO_GLOVES")?.enabled, true);
     assert.equal(eff.ruleConfigs!.find((r) => r.code === "NO_GLOVES")?.modelSupported, false);
   });
+
+  it("SafetyRuleService.deleteCameraSafetyConfig publishes ppe.rules.updated for AI hot-reload", async () => {
+    const cache = new SafetyRuleCacheService();
+    const published: Array<{ channel: string; payload: any }> = [];
+    cache.setPublisherClient({
+      publish: async (channel: string, message: string) => {
+        published.push({ channel, payload: JSON.parse(message) });
+      },
+    });
+
+    const repo: any = {
+      async findSiteById() {
+        return { id: SITE_ID, name: "Site A", code: "SA", status: "ACTIVE" };
+      },
+      async deleteCameraSafetyConfig() {
+        return { count: 1 };
+      },
+      async recordAuditLog() {},
+    };
+    const cameraClient: any = {
+      async findCameraById() {
+        return { id: CAM_ID, siteId: SITE_ID, zoneId: ZONE_ID, name: "Cam 1", code: "CAM-01" };
+      },
+    };
+    const service = new SafetyRuleService(repo, cameraClient, undefined, cache);
+
+    await service.deleteCameraSafetyConfig(CAM_ID, "admin-1", undefined, undefined, {
+      role: ROLES.ADMIN,
+    });
+
+    const rulesEvent = published.find((p) => p.channel === "ppe.rules.updated");
+    assert.ok(rulesEvent, "Expected ppe.rules.updated event on deleteCameraSafetyConfig");
+    assert.equal(rulesEvent!.payload.siteId, SITE_ID);
+    assert.equal(rulesEvent!.payload.zoneId, ZONE_ID);
+    assert.equal(rulesEvent!.payload.cameraId, CAM_ID);
+  });
 });
