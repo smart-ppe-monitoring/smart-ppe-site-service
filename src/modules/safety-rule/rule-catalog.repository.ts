@@ -116,6 +116,36 @@ export class RuleCatalogRepository {
       data: { isArchived },
     });
   }
+
+  async ensureDefaultCatalogSeeded(): Promise<number> {
+    if (!this.table || typeof this.table.upsert !== "function") {
+      return 0;
+    }
+    let upserted = 0;
+    for (const rule of DEFAULT_SEED_RULE_CATALOG) {
+      await this.table.upsert({
+        where: { code: rule.code },
+        update: {},
+        create: {
+          code: rule.code,
+          category: rule.category,
+          displayNameVi: rule.displayNameVi,
+          displayNameEn: rule.displayNameEn,
+          icon: rule.icon,
+          colorHex: rule.colorHex,
+          defaultSeverity: rule.defaultSeverity,
+          alertTemplateVi: rule.alertTemplateVi,
+          aiStrategyType: rule.aiStrategyType,
+          aiRuleMetadata: rule.aiRuleMetadata,
+          defaultParams: rule.defaultParams,
+          isArchived: rule.isArchived,
+          sortOrder: rule.sortOrder,
+        },
+      });
+      upserted += 1;
+    }
+    return upserted;
+  }
 }
 
 export function mapRecordToCatalogItem(

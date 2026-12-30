@@ -19,6 +19,7 @@ import {
 } from "./middlewares/rate-limit.middleware";
 import { siteRepository } from "./modules/site/site.repository";
 import { CameraSyncOutboxRelay } from "./modules/site/camera-sync.outbox";
+import { ruleCatalogRepository } from "./modules/safety-rule/rule-catalog.repository";
 
 const PORT = envConfig.site.port;
 const cameraSyncRelay = new CameraSyncOutboxRelay(siteRepository);
@@ -64,6 +65,19 @@ export const server = isTestEnv
         `[Site Service] ✅ Listening for sites, zones and restricted areas on port ${PORT}`,
       );
       cameraSyncRelay.start();
+      void ruleCatalogRepository
+        .ensureDefaultCatalogSeeded()
+        .then((count) => {
+          console.log(
+            `[Site Service] ✅ Verified ${count} default safety_rule_catalog entries.`,
+          );
+        })
+        .catch((err: any) => {
+          console.warn(
+            "[Site Service] Failed to seed default safety_rule_catalog on startup:",
+            err?.message || err,
+          );
+        });
     });
 
 let isShuttingDown = false;

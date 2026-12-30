@@ -184,6 +184,9 @@ describe("GRP-P1-01..04: Site hardening regression suite", () => {
     }
 
     assert.equal(NOTIFICATION_CHANNEL.ZALO_BOT, "ZALO_BOT");
-    assert.equal(DEFAULT_SAFETY_CONFIG.CONFIRMATION_DURATION, 2);
+    assert.equal(DEFAULT_SAFETY_CONFIG.confirmationDuration, 2);
+    assert.equal(DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration, 2);
+    assert.equal(DEFAULT_SAFETY_CONFIG.vestConfirmationDuration, 4);
+    assert.equal(DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration, 2);
   });
 });

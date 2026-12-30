@@ -92,10 +92,6 @@ describe("Independent restrictedAreaConfirmationDuration (Vùng cấm)", () => {
   it("default constants are 2s for restricted area in both constant modules", () => {
     assert.equal(DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration, 2);
     assert.equal(
-      SITE_DEFAULT_SAFETY_CONFIG.RESTRICTED_AREA_CONFIRMATION_DURATION,
-      2,
-    );
-    assert.equal(
       SITE_DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration,
       2,
     );

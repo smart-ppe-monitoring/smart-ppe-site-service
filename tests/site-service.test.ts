@@ -40,15 +40,15 @@ describe("Task BE-04: PPE Site Management Service Suite", () => {
     });
 
     it("should export baseline default safety config parameters", () => {
-      assert.equal(DEFAULT_SAFETY_CONFIG.CONFIDENCE_THRESHOLD, 0.8);
-      assert.equal(DEFAULT_SAFETY_CONFIG.HELMET_CONFIRMATION_DURATION, 2);
-      assert.equal(DEFAULT_SAFETY_CONFIG.VEST_CONFIRMATION_DURATION, 4);
-      assert.equal(DEFAULT_SAFETY_CONFIG.RESTRICTED_AREA_CONFIRMATION_DURATION, 2);
-      assert.equal(DEFAULT_SAFETY_CONFIG.CONFIRMATION_DURATION, 2);
-      assert.equal(DEFAULT_SAFETY_CONFIG.COOLDOWN_DURATION, 30);
-      assert.equal(DEFAULT_SAFETY_CONFIG.ENABLE_NO_HELMET, true);
-      assert.equal(DEFAULT_SAFETY_CONFIG.ENABLE_NO_VEST, true);
-      assert.equal(DEFAULT_SAFETY_CONFIG.ENABLE_RESTRICTED_AREA, true);
+      assert.equal(DEFAULT_SAFETY_CONFIG.confidenceThreshold, 0.8);
+      assert.equal(DEFAULT_SAFETY_CONFIG.helmetConfirmationDuration, 2);
+      assert.equal(DEFAULT_SAFETY_CONFIG.vestConfirmationDuration, 4);
+      assert.equal(DEFAULT_SAFETY_CONFIG.restrictedAreaConfirmationDuration, 2);
+      assert.equal(DEFAULT_SAFETY_CONFIG.confirmationDuration, 2);
+      assert.equal(DEFAULT_SAFETY_CONFIG.cooldownDuration, 30);
+      assert.equal(DEFAULT_SAFETY_CONFIG.enableNoHelmet, true);
+      assert.equal(DEFAULT_SAFETY_CONFIG.enableNoVest, true);
+      assert.equal(DEFAULT_SAFETY_CONFIG.enableRestrictedArea, true);
     });
 
     it("should define PPE site-related permissions in PERMISSIONS constant", () => {
