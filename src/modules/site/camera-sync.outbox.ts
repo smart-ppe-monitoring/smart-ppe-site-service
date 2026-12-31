@@ -2,6 +2,10 @@ import {
   CameraServiceClient,
   cameraServiceClient,
 } from "../../clients/camera.client";
+import {
+  extractTraceIdFromPayload,
+  runWithTraceContext,
+} from "../../common/helpers/trace-context.helper";
 
 export const CAMERA_SYNC_EVENT = {
   SITE_DELETED: "SITE_DELETED",
@@ -77,13 +81,19 @@ export class CameraSyncOutboxRelay {
 
   private async dispatch(row: CameraSyncOutboxRow): Promise<boolean> {
     const payload = (row.payload ?? {}) as any;
-    if (row.eventType === CAMERA_SYNC_EVENT.SITE_DELETED) {
-      return (await this.cameraClient.notifySiteDeleted(payload)).notified;
-    }
-    if (row.eventType === CAMERA_SYNC_EVENT.ZONE_DELETED) {
-      return (await this.cameraClient.notifyZoneDeleted(payload)).notified;
-    }
-    return false;
+    const traceId = extractTraceIdFromPayload(payload) || row.id;
+    return runWithTraceContext(
+      { traceId, requestId: traceId, service: "site-service", source: "outbox" },
+      async () => {
+        if (row.eventType === CAMERA_SYNC_EVENT.SITE_DELETED) {
+          return (await this.cameraClient.notifySiteDeleted(payload)).notified;
+        }
+        if (row.eventType === CAMERA_SYNC_EVENT.ZONE_DELETED) {
+          return (await this.cameraClient.notifyZoneDeleted(payload)).notified;
+        }
+        return false;
+      },
+    );
   }
 
   async relayPending(now: Date = new Date()) {

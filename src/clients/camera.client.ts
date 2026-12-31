@@ -1,5 +1,6 @@
 import { envConfig } from "../config/env.config";
 import { GATEWAY_HEADERS } from "../common/constants/gateway.constant";
+import { buildTraceHeaders } from "../common/helpers/trace-context.helper";
 
 export interface RemoteCameraItem {
   id: string;
@@ -64,10 +65,10 @@ export class CameraServiceClient {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
 
-    const headers: Record<string, string> = {
+    const headers: Record<string, string> = buildTraceHeaders({
       "Content-Type": "application/json",
       ...((options.headers as Record<string, string>) || {}),
-    };
+    });
 
     if (options.token) {
       headers["Authorization"] = options.token.startsWith("Bearer ")

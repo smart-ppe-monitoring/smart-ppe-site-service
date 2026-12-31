@@ -7,6 +7,7 @@ import {
   calculatePaginationSkip,
   formatPaginationMeta,
 } from "../../common/helpers/pagination.helper";
+import { attachTraceIdToPayload } from "../../common/helpers/trace-context.helper";
 import {
   CreateSiteDto,
   UpdateSiteDto,
@@ -345,7 +346,7 @@ export class SiteRepository implements CameraSyncOutboxStore {
         data: {
           eventType,
           aggregateId,
-          payload,
+          payload: attachTraceIdToPayload(payload),
           nextAttemptAt: new Date(Date.now() + INITIAL_CAMERA_SYNC_GRACE_MS),
         },
       }),
@@ -533,7 +534,7 @@ export class SiteRepository implements CameraSyncOutboxStore {
         data: {
           eventType: CAMERA_SYNC_EVENT.ZONE_DELETED,
           aggregateId: id,
-          payload: cameraSyncPayload,
+          payload: attachTraceIdToPayload(cameraSyncPayload),
           nextAttemptAt: new Date(Date.now() + INITIAL_CAMERA_SYNC_GRACE_MS),
         },
       }),

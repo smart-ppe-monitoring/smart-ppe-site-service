@@ -1,5 +1,6 @@
 import { envConfig } from "../config/env.config";
 import { GATEWAY_HEADERS } from "../common/constants/gateway.constant";
+import { buildTraceHeaders } from "../common/helpers/trace-context.helper";
 import { DEFAULT_MODEL_CAPABILITIES } from "../common/constants/rule-catalog.constant";
 import { ResolvedAiModelVersionDto } from "../modules/safety-rule/safety-rule.dto";
 
@@ -47,7 +48,10 @@ export class ReportingServiceClient {
     }
 
     if (!headers["x-request-id"]) {
-      headers["x-request-id"] = `req-site-${Date.now()}`;
+      Object.assign(headers, buildTraceHeaders());
+      if (!headers["x-request-id"]) {
+        headers["x-request-id"] = `req-site-${Date.now()}`;
+      }
     }
 
     try {
